@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">نبض كودر</string>
+
+    <string name="setup_title">الإعداد</string>
+    <string name="setup_empty_state">لم تُضف إعدادات بعد.</string>
+    <string name="setup_navigation">الإعداد</string>
+
+    <string name="repositories_title">المستودعات</string>
+    <string name="repositories_empty_state">لا توجد مستودعات لعرضها بعد.</string>
+    <string name="repositories_navigation">المستودعات</string>
+
+    <string name="sessions_title">الجلسات</string>
+    <string name="sessions_empty_state">لا توجد جلسات بعد.</string>
+    <string name="sessions_navigation">الجلسات</string>
+
+    <string name="session_title">الجلسة</string>
+    <string name="session_empty_state">ستظهر تفاصيل الجلسة هنا عند إنشائها.</string>
+    <string name="session_navigation">الجلسة</string>
+
+    <string name="review_title">مراجعة التعديلات</string>
+    <string name="review_empty_state">لا توجد تعديلات مقترحة للمراجعة.</string>
+    <string name="review_navigation">المراجعة</string>
+
+    <string name="settings_title">الإعدادات</string>
+    <string name="settings_empty_state">ستظهر الإعدادات هنا في مرحلة لاحقة.</string>
+    <string name="settings_navigation">الإعدادات</string>
+</resources>
