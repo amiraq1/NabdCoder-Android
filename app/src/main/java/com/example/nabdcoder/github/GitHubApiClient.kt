@@ -1,5 +1,8 @@
 package com.example.nabdcoder.github
 
+import com.example.nabdcoder.limits.UsageLimits
+import com.example.nabdcoder.secrets.BiometricSessionLock
+import com.example.nabdcoder.secrets.SecretAccessLockedException
 import java.io.ByteArrayOutputStream
 import java.io.IOException
 import java.net.HttpURLConnection
@@ -50,6 +53,7 @@ class GitHubApiException(
 ) : Exception() {
     enum class Kind {
         TOKEN_REQUIRED,
+        SECRET_LOCKED,
         UNAUTHORIZED,
         FORBIDDEN,
         NOT_FOUND,
@@ -282,7 +286,7 @@ class GitHubApiClient internal constructor(
         validateBranchName(baseBranch)
         validateBranchName(newBranch)
         if (baseBranch == newBranch || commitMessage.isBlank() || commitMessage.length > MAX_COMMIT_MESSAGE_CHARS ||
-            commitMessage.any(Char::isISOControl) || changes.isEmpty() || changes.size > MAX_PUBLISHED_FILES
+            commitMessage.any(Char::isISOControl) || changes.isEmpty() || changes.size > UsageLimits.MAX_FILES_PER_PUBLISH
         ) {
             throw GitHubApiException(GitHubApiException.Kind.INVALID_ARGUMENT)
         }
@@ -393,6 +397,11 @@ class GitHubApiClient internal constructor(
 
     private fun request(method: String, url: String, token: String, body: String?): JsonValue {
         requireToken(token)
+        try {
+            BiometricSessionLock.requireAccess()
+        } catch (_: SecretAccessLockedException) {
+            throw GitHubApiException(GitHubApiException.Kind.SECRET_LOCKED)
+        }
         val response = try {
             transport.execute(method, url, token, body)
         } catch (error: GitHubApiException) {
@@ -521,7 +530,6 @@ class GitHubApiClient internal constructor(
         const val MAX_QUERY_LENGTH = 128
         const val MAX_PATH_LENGTH = 1_000
         const val MAX_TEXT_FILE_CHARS = 60_000
-        const val MAX_PUBLISHED_FILES = 20
         const val MAX_BRANCH_LENGTH = 200
         const val MAX_COMMIT_MESSAGE_CHARS = 200
         const val MAX_TEXT_FILE_BYTES = 1_000_000

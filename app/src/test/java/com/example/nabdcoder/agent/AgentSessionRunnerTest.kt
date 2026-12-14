@@ -8,8 +8,49 @@ import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import com.example.nabdcoder.limits.UsageLimits
 
 class AgentSessionRunnerTest {
+    @Test
+    fun rejectsTaskAbovePublishedCharacterLimitBeforeCallingModel() {
+        val model = FakeModelGateway(mutableListOf())
+        val events = mutableListOf<AgentSessionEvent>()
+
+        AgentSessionRunner(model, FakeToolExecutor()).runTurn(
+            providerId = "provider-test",
+            conversation = mutableListOf(),
+            task = "x".repeat(UsageLimits.MAX_TASK_CHARS + 1),
+            cancellation = ChatCancellation(),
+            emit = events::add,
+        )
+
+        assertTrue(events.contains(AgentSessionEvent.Failed(FailureKind.INVALID_TASK)))
+        assertTrue(model.requests.isEmpty())
+    }
+
+    @Test
+    fun stopsAfterMaximumToolCallsInOneTurn() {
+        val calls = (1..(UsageLimits.MAX_TOOL_CALLS_PER_TURN + 1)).map { index ->
+            ChatToolCall("call-$index", "read_file", "{}")
+        }
+        val model = FakeModelGateway(
+            mutableListOf(ChatCompletion(ChatRequestMessage("assistant", null, toolCalls = calls))),
+        )
+        val tools = FakeToolExecutor()
+        val events = mutableListOf<AgentSessionEvent>()
+
+        AgentSessionRunner(model, tools).runTurn(
+            providerId = "provider-test",
+            conversation = mutableListOf(),
+            task = "اقرأ ملفًا.",
+            cancellation = ChatCancellation(),
+            emit = events::add,
+        )
+
+        assertEquals(UsageLimits.MAX_TOOL_CALLS_PER_TURN, tools.calls.size)
+        assertTrue(events.contains(AgentSessionEvent.Failed(FailureKind.SESSION_LIMIT)))
+    }
+
     @Test
     fun completesReadOnlyConversationAndStopsAtLocalDiff() {
         val model = FakeModelGateway(

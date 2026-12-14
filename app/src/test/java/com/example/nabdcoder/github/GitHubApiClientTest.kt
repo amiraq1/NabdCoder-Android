@@ -1,5 +1,6 @@
 package com.example.nabdcoder.github
 
+import com.example.nabdcoder.secrets.BiometricSessionLock
 import java.util.ArrayDeque
 import java.util.Base64
 import org.junit.Assert.assertEquals
@@ -11,6 +12,22 @@ import org.junit.Test
 class GitHubApiClientTest {
     private val repository = GitHubRepository("octo/demo", "Example", "main", false)
     private val token = "unit-test-token-never-for-a-real-account"
+
+    @Test
+    fun doesNotSendRequestWhenSecretVaultIsLocked() {
+        val transport = FakeTransport()
+        BiometricSessionLock.update(isEnabled = true, isUnlocked = false)
+        try {
+            val error = assertThrows(GitHubApiException::class.java) {
+                GitHubApiClient(transport).listRepositories(token)
+            }
+
+            assertEquals(GitHubApiException.Kind.SECRET_LOCKED, error.kind)
+            assertTrue(transport.calls.isEmpty())
+        } finally {
+            BiometricSessionLock.update(isEnabled = false, isUnlocked = true)
+        }
+    }
 
     @Test
     fun listsRepositoriesWithSafeRequestUrlAndHandlesNullDescription() {

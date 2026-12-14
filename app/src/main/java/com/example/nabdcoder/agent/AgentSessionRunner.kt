@@ -5,6 +5,7 @@ import com.example.nabdcoder.providers.ChatCompletion
 import com.example.nabdcoder.providers.ChatCompletionException
 import com.example.nabdcoder.providers.ChatRequestMessage
 import com.example.nabdcoder.providers.ChatToolCall
+import com.example.nabdcoder.limits.UsageLimits
 import org.json.JSONObject
 
 internal fun interface AgentModelGateway {
@@ -34,7 +35,7 @@ internal class AgentSessionRunner(
         cancellation: ChatCancellation,
         emit: (AgentSessionEvent) -> Unit,
     ) {
-        if (task.isBlank() || task.length > MAX_TASK_CHARS || task.any(Char::isISOControl)) {
+        if (task.isBlank() || task.length > UsageLimits.MAX_TASK_CHARS || task.any(Char::isISOControl)) {
             emit(AgentSessionEvent.Failed(FailureKind.INVALID_TASK))
             return
         }
@@ -47,9 +48,9 @@ internal class AgentSessionRunner(
             trimOldTurns(conversation)
 
             var toolCallsUsed = 0
-            repeat(MAX_MODEL_ROUNDS) { round ->
+            repeat(UsageLimits.MAX_MODEL_ROUNDS_PER_TURN) { round ->
                 cancellation.throwIfCancelled()
-                emit(AgentSessionEvent.Status("جارٍ طلب الرد من النموذج (${round + 1}/$MAX_MODEL_ROUNDS)…"))
+                emit(AgentSessionEvent.Status("جارٍ طلب الرد من النموذج (${round + 1}/${UsageLimits.MAX_MODEL_ROUNDS_PER_TURN})…"))
                 val completion = model.streamCompletion(
                     providerId = providerId,
                     messages = conversation.toList(),
@@ -65,7 +66,7 @@ internal class AgentSessionRunner(
                 for (call in completion.message.toolCalls) {
                     cancellation.throwIfCancelled()
                     toolCallsUsed++
-                    if (toolCallsUsed > MAX_TOOL_CALLS_PER_TURN) {
+                    if (toolCallsUsed > UsageLimits.MAX_TOOL_CALLS_PER_TURN) {
                         emit(AgentSessionEvent.Failed(FailureKind.SESSION_LIMIT))
                         return
                     }
@@ -73,6 +74,7 @@ internal class AgentSessionRunner(
                     val result = tools.execute(call) { proposal ->
                         emit(AgentSessionEvent.ProposalReady(proposal))
                     }
+                    if (resultHasError(result)) emit(AgentSessionEvent.ToolFailed)
                     conversation += ChatRequestMessage(
                         role = "tool",
                         content = result,
@@ -95,8 +97,8 @@ internal class AgentSessionRunner(
 
     private fun trimOldTurns(conversation: MutableList<ChatRequestMessage>) {
         val userTurns = conversation.indices.filter { conversation[it].role == "user" }
-        if (userTurns.size <= MAX_USER_TURNS_IN_CONTEXT) return
-        val firstKeptTurn = userTurns[userTurns.size - MAX_USER_TURNS_IN_CONTEXT]
+        if (userTurns.size <= UsageLimits.MAX_USER_TURNS_IN_CONTEXT) return
+        val firstKeptTurn = userTurns[userTurns.size - UsageLimits.MAX_USER_TURNS_IN_CONTEXT]
         if (firstKeptTurn > 1) conversation.subList(1, firstKeptTurn).clear()
     }
 
@@ -108,6 +110,12 @@ internal class AgentSessionRunner(
         else -> "الأداة غير مسموحة؛ تم رفض الطلب."
     }
 
+    private fun resultHasError(result: String): Boolean = try {
+        JSONObject(result).has("error")
+    } catch (_: Exception) {
+        false
+    }
+
     private fun ChatCompletionException.toFailureKind(): FailureKind = when (kind) {
         ChatCompletionException.Kind.INVALID_CONFIGURATION -> FailureKind.PROVIDER_CONFIGURATION
         ChatCompletionException.Kind.NETWORK -> FailureKind.PROVIDER_NETWORK
@@ -117,15 +125,11 @@ internal class AgentSessionRunner(
         ChatCompletionException.Kind.HTTP_ERROR -> FailureKind.PROVIDER_HTTP
         ChatCompletionException.Kind.INVALID_RESPONSE -> FailureKind.PROVIDER_RESPONSE
         ChatCompletionException.Kind.TOO_LARGE -> FailureKind.PROVIDER_TOO_LARGE
+        ChatCompletionException.Kind.SECRET_LOCKED -> FailureKind.SECRET_LOCKED
         ChatCompletionException.Kind.CANCELLED -> FailureKind.CANCELLED
     }
 
     private companion object {
-        const val MAX_TASK_CHARS = 8_000
-        const val MAX_MODEL_ROUNDS = 6
-        const val MAX_TOOL_CALLS_PER_TURN = 8
-        const val MAX_USER_TURNS_IN_CONTEXT = 6
-
         val SYSTEM_PROMPT = """
             أنت وكيل ترميز يعمل داخل تطبيق نبض كودر. ساعد في المهمة المطلوبة لمستودع المستخدم، واشرح باختصار ما قرأته وما استنتجته.
             لا تنفذ أوامر ولا تشغّل الشيفرة ولا تستخدم الشبكة بنفسك. الأدوات المسموح بها فقط: list_files وread_file وsearch_code للقراءة، وpropose_edit لإنشاء معاينة diff محلية.

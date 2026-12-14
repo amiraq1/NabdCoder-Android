@@ -20,6 +20,7 @@ sealed interface AgentSessionEvent {
     data class Status(val message: String) : AgentSessionEvent
     data class ContentDelta(val text: String) : AgentSessionEvent
     data class ProposalReady(val proposal: ProposedEdit) : AgentSessionEvent
+    data object ToolFailed : AgentSessionEvent
     data object Completed : AgentSessionEvent
     data object Cancelled : AgentSessionEvent
     data class Failed(val kind: FailureKind, val httpStatus: Int? = null) : AgentSessionEvent
@@ -34,6 +35,7 @@ enum class FailureKind {
     PROVIDER_HTTP,
     PROVIDER_RESPONSE,
     PROVIDER_TOO_LARGE,
+    SECRET_LOCKED,
     GITHUB,
     SESSION_LIMIT,
     INVALID_TASK,

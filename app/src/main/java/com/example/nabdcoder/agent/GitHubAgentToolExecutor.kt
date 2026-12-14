@@ -3,6 +3,7 @@ package com.example.nabdcoder.agent
 import com.example.nabdcoder.github.GitHubApiException
 import com.example.nabdcoder.github.GitHubConnectionManager
 import com.example.nabdcoder.github.GitHubTree
+import com.example.nabdcoder.limits.UsageLimits
 import com.example.nabdcoder.providers.ChatToolCall
 import org.json.JSONArray
 import org.json.JSONObject
@@ -109,8 +110,8 @@ internal class GitHubAgentToolExecutor(
         val content = cachedFiles[path] ?: github.readTextFile(target.repository, target.branch, path)
             .also { cacheFile(path, it) }
         val safeContent = SecretRedactor.redact(content)
-        val truncated = safeContent.length > MAX_FILE_CHARS_FOR_MODEL
-        val visibleContent = if (truncated) safeContent.take(MAX_FILE_CHARS_FOR_MODEL) else safeContent
+        val truncated = safeContent.length > UsageLimits.MAX_FILE_CHARS_SENT_TO_MODEL
+        val visibleContent = if (truncated) safeContent.take(UsageLimits.MAX_FILE_CHARS_SENT_TO_MODEL) else safeContent
         return JSONObject()
             .put("path", path)
             .put("content", visibleContent)
@@ -140,7 +141,7 @@ internal class GitHubAgentToolExecutor(
     private fun proposeEdit(path: String, content: String, onProposal: (ProposedEdit) -> Unit): String {
         validateRepositoryPath(path)
         if (content.isEmpty()) throw ToolFailure("Empty replacements are not accepted because file deletion is out of scope.")
-        if (content.length > MAX_PROPOSED_FILE_CHARS || content.any { it == '\u0000' }) {
+        if (content.length > UsageLimits.MAX_PROPOSED_FILE_CHARS || content.any { it == '\u0000' }) {
             throw ToolFailure("Proposed file exceeds the supported text size.")
         }
         var isNewFile = false
@@ -154,7 +155,7 @@ internal class GitHubAgentToolExecutor(
                 throw failure
             }
         }
-        if (original.length > MAX_PROPOSED_FILE_CHARS) {
+        if (original.length > UsageLimits.MAX_PROPOSED_FILE_CHARS) {
             throw ToolFailure("Original file exceeds the supported diff size.")
         }
         val diff = UnifiedDiff.create(path, original, content, isNewFile)
@@ -176,7 +177,7 @@ internal class GitHubAgentToolExecutor(
     }
 
     private fun cacheFile(path: String, content: String) {
-        if (content.length > MAX_CACHED_FILE_CHARS || cachedFileChars + content.length > MAX_SESSION_CACHE_CHARS) return
+        if (content.length > MAX_CACHED_FILE_CHARS || cachedFileChars + content.length > UsageLimits.MAX_SESSION_CACHE_CHARS) return
         cachedFiles[path] = content
         cachedFileChars += content.length
     }
@@ -199,6 +200,7 @@ internal class GitHubAgentToolExecutor(
             path.none(Char::isISOControl) && path.split('/').none { it.isEmpty() || it == "." || it == ".." }
 
     private fun githubFailure(failure: GitHubApiException): String = when (failure.kind) {
+        GitHubApiException.Kind.SECRET_LOCKED -> "The local secret vault is locked."
         GitHubApiException.Kind.TOKEN_REQUIRED -> "GitHub read token is unavailable."
         GitHubApiException.Kind.UNAUTHORIZED -> "GitHub rejected the saved token."
         GitHubApiException.Kind.FORBIDDEN,
@@ -244,10 +246,7 @@ internal class GitHubAgentToolExecutor(
     private companion object {
         const val MAX_LISTED_ENTRIES = 200
         const val MAX_SEARCH_RESULTS = 25
-        const val MAX_FILE_CHARS_FOR_MODEL = 16_000
-        const val MAX_PROPOSED_FILE_CHARS = 60_000
         const val MAX_CACHED_FILE_CHARS = 1_000_000
-        const val MAX_SESSION_CACHE_CHARS = 2_000_000
         const val MAX_PATH_CHARS = 1_000
         const val MAX_QUERY_CHARS = 128
     }
