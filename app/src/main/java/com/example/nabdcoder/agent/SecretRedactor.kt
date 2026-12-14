@@ -15,7 +15,7 @@ internal object SecretRedactor {
         "-----BEGIN [A-Z0-9 ]*PRIVATE KEY-----[\\s\\S]*?-----END [A-Z0-9 ]*PRIVATE KEY-----",
     )
     private val secretName =
-        "(?:api[_-]?key|access[_-]?token|auth[_-]?token|refresh[_-]?token|token|secret(?:[_-]?key)?|password|passwd|credential|client[_-]?secret|private[_-]?key)"
+        """(?:[A-Z0-9]+[_-])*(?:api[_-]?key|access[_-]?token|auth[_-]?token|refresh[_-]?token|token|secret(?:[_-]?key)?|password|passwd|credential|client[_-]?secret|private[_-]?key)(?:[_-][A-Z0-9]+)*"""
     private val quotedAssignments = Regex(
         """(?i)\b($secretName\s*[:=]\s*)(["'])([^\r\n]*?)\2""",
     )

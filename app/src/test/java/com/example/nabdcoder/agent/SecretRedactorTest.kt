@@ -15,6 +15,8 @@ class SecretRedactorTest {
             password = "my long passphrase value"
             password = "123"
             credential: abc123
+            AWS_SECRET_ACCESS_KEY=example-aws-secret
+            GITHUB_PERSONAL_ACCESS_TOKEN=example-github-token
         """.trimIndent()
 
         val redacted = SecretRedactor.redact(source)
@@ -26,6 +28,8 @@ class SecretRedactorTest {
         assertFalse(redacted.contains("my long passphrase value"))
         assertFalse(redacted.contains("abc123"))
         assertFalse(redacted.contains("\"123\""))
+        assertFalse(redacted.contains("example-aws-secret"))
+        assertFalse(redacted.contains("example-github-token"))
         assertTrue(redacted.contains("[REDACTED"))
     }
 

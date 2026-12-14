@@ -83,6 +83,26 @@ internal interface OpenAiChatTransport {
     ): Int
 }
 
+internal class SseCompletionGuard {
+    private var sawData = false
+    private var sawDone = false
+
+    fun accept(data: String): Boolean {
+        if (data == "[DONE]") {
+            sawDone = true
+            return false
+        }
+        if (data.isNotEmpty()) sawData = true
+        return true
+    }
+
+    fun requireComplete() {
+        if (!sawData || !sawDone) {
+            throw ChatCompletionException(ChatCompletionException.Kind.INVALID_RESPONSE)
+        }
+    }
+}
+
 private class UrlConnectionOpenAiChatTransport : OpenAiChatTransport {
     override fun stream(
         url: String,
@@ -202,14 +222,13 @@ class OpenAiChatClient internal constructor(
 
         val content = StringBuilder()
         val toolCalls = sortedMapOf<Int, MutableToolCall>()
-        var sawData = false
+        val completionGuard = SseCompletionGuard()
         val status = transport.stream(endpoint, apiKey, payload, cancellation) { line ->
             cancellation.throwIfCancelled()
             if (!line.startsWith("data:")) return@stream true
-            val data = line.substringAfter("data:").trimStart()
-            if (data == "[DONE]") return@stream false
+            val data = line.substringAfter("data:").trim()
+            if (!completionGuard.accept(data)) return@stream false
             if (data.isEmpty()) return@stream true
-            sawData = true
             val chunk = try {
                 JSONObject(data)
             } catch (_: Exception) {
@@ -232,7 +251,7 @@ class OpenAiChatClient internal constructor(
         }
         cancellation.throwIfCancelled()
         if (status !in 200..299) throw httpException(status)
-        if (!sawData) throw ChatCompletionException(ChatCompletionException.Kind.INVALID_RESPONSE)
+        completionGuard.requireComplete()
 
         val completedToolCalls = toolCalls.values.map { call ->
             val id = call.id.toString()
