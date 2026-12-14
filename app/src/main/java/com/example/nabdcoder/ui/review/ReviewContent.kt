@@ -26,6 +26,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.input.PasswordVisualTransformation
@@ -35,6 +36,9 @@ import com.example.nabdcoder.agent.AgentSessionTarget
 import com.example.nabdcoder.agent.ProposedEdit
 import com.example.nabdcoder.github.GitHubApiException
 import com.example.nabdcoder.github.GitHubConnectionManager
+import com.example.nabdcoder.log.OperationHistory
+import com.example.nabdcoder.log.OperationKind
+import com.example.nabdcoder.log.SharedPreferencesOperationHistoryStorage
 
 @Composable
 internal fun ReviewContent(draft: ReviewDraft?, currentTarget: AgentSessionTarget?) {
@@ -42,6 +46,10 @@ internal fun ReviewContent(draft: ReviewDraft?, currentTarget: AgentSessionTarge
     val proposals = draft?.proposals.orEmpty()
     val targetMatchesCurrent = draft?.isFor(currentTarget) == true
     val context = LocalContext.current
+    val resources = LocalResources.current
+    val history = remember(context) {
+        OperationHistory(SharedPreferencesOperationHistoryStorage(context.applicationContext))
+    }
     val githubManager = remember(context) { GitHubConnectionManager(context.applicationContext) }
     val mainHandler = remember { Handler(Looper.getMainLooper()) }
     val decisions = remember(proposals) {
@@ -272,7 +280,7 @@ internal fun ReviewContent(draft: ReviewDraft?, currentTarget: AgentSessionTarge
                     if (!targetMatchesCurrent) {
                         showConfirmation = false
                         writeToken = ""
-                        errorMessage = context.getString(R.string.review_target_mismatch)
+                        errorMessage = resources.getString(R.string.review_target_mismatch)
                         return@TextButton
                     }
                     showConfirmation = false
@@ -307,37 +315,42 @@ internal fun ReviewContent(draft: ReviewDraft?, currentTarget: AgentSessionTarge
                             result.fold(
                                 onSuccess = { submitted ->
                                     when (submitted) {
-                                        ReviewPublishOutcome.ConsentRequired -> errorMessage = context.getString(R.string.review_error_consent)
-                                        ReviewPublishOutcome.NoApprovedFiles -> errorMessage = context.getString(R.string.review_no_approved)
-                                        ReviewPublishOutcome.WriteTokenRequired -> errorMessage = context.getString(R.string.review_error_token)
-                                        is ReviewPublishOutcome.Published -> outcome = submitted
+                                        ReviewPublishOutcome.ConsentRequired -> errorMessage = resources.getString(R.string.review_error_consent)
+                                        ReviewPublishOutcome.NoApprovedFiles -> errorMessage = resources.getString(R.string.review_no_approved)
+                                        ReviewPublishOutcome.WriteTokenRequired -> errorMessage = resources.getString(R.string.review_error_token)
+                                        is ReviewPublishOutcome.Published -> {
+                                            history.record(OperationKind.PUBLISH_SUCCEEDED)
+                                            outcome = submitted
+                                        }
                                     }
                                 },
                                 onFailure = { failure ->
+                                    history.record(OperationKind.PUBLISH_FAILED)
                                     val apiError = failure as? GitHubApiException
                                     errorMessage = if (apiError?.partialWriteBranch != null) {
-                                        context.getString(
+                                        resources.getString(
                                             R.string.review_error_partial_pr,
                                             apiError.partialWriteBranch,
                                             apiError.httpStatus ?: 0,
                                         )
                                     } else {
                                         when (apiError?.kind) {
+                                            GitHubApiException.Kind.SECRET_LOCKED -> resources.getString(R.string.biometric_unlock_required)
                                             GitHubApiException.Kind.TOKEN_REQUIRED,
-                                            GitHubApiException.Kind.UNAUTHORIZED -> context.getString(R.string.review_error_token)
+                                            GitHubApiException.Kind.UNAUTHORIZED -> resources.getString(R.string.review_error_token)
                                             GitHubApiException.Kind.FORBIDDEN,
-                                            GitHubApiException.Kind.RATE_LIMITED -> context.getString(R.string.review_error_forbidden)
-                                            GitHubApiException.Kind.INVALID_ARGUMENT -> context.getString(R.string.review_error_invalid)
-                                            GitHubApiException.Kind.CONFLICT -> context.getString(R.string.review_error_conflict)
-                                            GitHubApiException.Kind.NETWORK -> context.getString(R.string.review_error_network)
-                                            GitHubApiException.Kind.INVALID_RESPONSE -> context.getString(R.string.review_error_response)
-                                            GitHubApiException.Kind.TOO_LARGE -> context.getString(R.string.review_error_too_large)
-                                            GitHubApiException.Kind.NOT_FOUND -> context.getString(R.string.review_error_not_found)
-                                            GitHubApiException.Kind.HTTP_ERROR -> context.getString(
+                                            GitHubApiException.Kind.RATE_LIMITED -> resources.getString(R.string.review_error_forbidden)
+                                            GitHubApiException.Kind.INVALID_ARGUMENT -> resources.getString(R.string.review_error_invalid)
+                                            GitHubApiException.Kind.CONFLICT -> resources.getString(R.string.review_error_conflict)
+                                            GitHubApiException.Kind.NETWORK -> resources.getString(R.string.review_error_network)
+                                            GitHubApiException.Kind.INVALID_RESPONSE -> resources.getString(R.string.review_error_response)
+                                            GitHubApiException.Kind.TOO_LARGE -> resources.getString(R.string.review_error_too_large)
+                                            GitHubApiException.Kind.NOT_FOUND -> resources.getString(R.string.review_error_not_found)
+                                            GitHubApiException.Kind.HTTP_ERROR -> resources.getString(
                                                 R.string.review_error_http,
                                                 apiError.httpStatus ?: 0,
                                             )
-                                            null -> context.getString(R.string.review_error_generic)
+                                            null -> resources.getString(R.string.review_error_generic)
                                         }
                                     }
                                 },

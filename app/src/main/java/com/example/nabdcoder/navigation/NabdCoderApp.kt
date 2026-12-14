@@ -25,6 +25,7 @@ import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
+import androidx.navigation.NavHostController
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
@@ -36,49 +37,93 @@ import com.example.nabdcoder.ui.github.GitHubRepositoryContent
 import com.example.nabdcoder.ui.review.ReviewDraft
 import com.example.nabdcoder.ui.review.ReviewContent
 import com.example.nabdcoder.ui.session.AgentSessionContent
+import com.example.nabdcoder.ui.settings.SettingsContent
 import com.example.nabdcoder.ui.theme.NabdCoderTheme
 
 @Composable
-fun NabdCoderApp() {
+fun NabdCoderApp(
+    isSecretUnlocked: Boolean = true,
+    secretLockMessage: String? = null,
+    onUnlockRequested: () -> Unit = {},
+    onEnableBiometric: ((String?) -> Unit) -> Unit = {},
+    onDisableBiometric: ((String?) -> Unit) -> Unit = { it(null) },
+    onDeleteAllData: () -> Boolean = { false },
+) {
     val navController = rememberNavController()
     var sessionTarget by remember { mutableStateOf<AgentSessionTarget?>(null) }
     var reviewDraft by remember { mutableStateOf<ReviewDraft?>(null) }
 
     NabdCoderTheme {
         CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
-            NavHost(
-                navController = navController,
-                startDestination = AppRoute.startDestination,
-                modifier = Modifier.fillMaxSize(),
-            ) {
-                AppRoute.entries.forEach { destination ->
-                    composable(route = destination.path) {
-                        DestinationScreen(
-                            destination = destination,
-                            sessionTarget = sessionTarget,
-                            reviewDraft = reviewDraft,
-                            onNavigate = { targetPath ->
-                                navController.navigate(targetPath) {
-                                    launchSingleTop = true
-                                }
-                            },
-                            onStartSession = { repository, branch ->
-                                sessionTarget = AgentSessionTarget(repository, branch)
-                                navController.navigate(AppRoute.Session.path) {
-                                    launchSingleTop = true
-                                }
-                            },
-                            onOpenReview = { proposals ->
-                                sessionTarget?.let { target ->
-                                    reviewDraft = ReviewDraft(target, proposals.toList())
-                                    navController.navigate(AppRoute.Review.path) {
-                                        launchSingleTop = true
-                                    }
-                                }
-                            },
-                        )
-                    }
-                }
+            if (isSecretUnlocked) {
+                AppNavigation(
+                    navController = navController,
+                    sessionTarget = sessionTarget,
+                    reviewDraft = reviewDraft,
+                    onStartSession = { repository, branch ->
+                        sessionTarget = AgentSessionTarget(repository, branch)
+                        navController.navigate(AppRoute.Session.path) { launchSingleTop = true }
+                    },
+                    onOpenReview = { proposals ->
+                        sessionTarget?.let { target ->
+                            reviewDraft = ReviewDraft(target, proposals.toList())
+                            navController.navigate(AppRoute.Review.path) { launchSingleTop = true }
+                        }
+                    },
+                    onDeleteAllData = {
+                        if (!onDeleteAllData()) {
+                            false
+                        } else {
+                            sessionTarget = null
+                            reviewDraft = null
+                            navController.navigate(AppRoute.Setup.path) {
+                                popUpTo(AppRoute.startDestination) { inclusive = true }
+                                launchSingleTop = true
+                            }
+                            true
+                        }
+                    },
+                    onEnableBiometric = onEnableBiometric,
+                    onDisableBiometric = onDisableBiometric,
+                )
+            } else {
+                SecretLockScreen(message = secretLockMessage, onUnlockRequested = onUnlockRequested)
+            }
+        }
+    }
+}
+
+@Composable
+private fun AppNavigation(
+    navController: NavHostController,
+    sessionTarget: AgentSessionTarget?,
+    reviewDraft: ReviewDraft?,
+    onStartSession: (com.example.nabdcoder.github.GitHubRepository, String) -> Unit,
+    onOpenReview: (List<ProposedEdit>) -> Unit,
+    onDeleteAllData: () -> Boolean,
+    onEnableBiometric: ((String?) -> Unit) -> Unit,
+    onDisableBiometric: ((String?) -> Unit) -> Unit,
+) {
+    NavHost(
+        navController = navController,
+        startDestination = AppRoute.startDestination,
+        modifier = Modifier.fillMaxSize(),
+    ) {
+        AppRoute.entries.forEach { destination ->
+            composable(route = destination.path) {
+                DestinationScreen(
+                    destination = destination,
+                    sessionTarget = sessionTarget,
+                    reviewDraft = reviewDraft,
+                    onNavigate = { targetPath ->
+                        navController.navigate(targetPath) { launchSingleTop = true }
+                    },
+                    onStartSession = onStartSession,
+                    onOpenReview = onOpenReview,
+                    onDeleteAllData = onDeleteAllData,
+                    onEnableBiometric = onEnableBiometric,
+                    onDisableBiometric = onDisableBiometric,
+                )
             }
         }
     }
@@ -93,6 +138,9 @@ private fun DestinationScreen(
     onNavigate: (String) -> Unit,
     onStartSession: (com.example.nabdcoder.github.GitHubRepository, String) -> Unit,
     onOpenReview: (List<ProposedEdit>) -> Unit,
+    onDeleteAllData: () -> Boolean,
+    onEnableBiometric: ((String?) -> Unit) -> Unit,
+    onDisableBiometric: ((String?) -> Unit) -> Unit,
 ) {
     Scaffold(
         topBar = {
@@ -136,9 +184,10 @@ private fun DestinationScreen(
                     onOpenReview = onOpenReview,
                 )
                 AppRoute.Review -> ReviewContent(draft = reviewDraft, currentTarget = sessionTarget)
-                else -> Text(
-                    text = stringResource(destination.emptyStateResId),
-                    style = MaterialTheme.typography.bodyLarge,
+                AppRoute.Settings -> SettingsContent(
+                    onEnableBiometric = onEnableBiometric,
+                    onDisableBiometric = onDisableBiometric,
+                    onDeleteAllData = onDeleteAllData,
                 )
             }
 
@@ -152,6 +201,30 @@ private fun DestinationScreen(
                         Text(text = stringResource(target.navigationLabelResId))
                     }
                 }
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun SecretLockScreen(message: String?, onUnlockRequested: () -> Unit) {
+    BackHandler(enabled = true) { }
+    Scaffold(
+        topBar = { TopAppBar(title = { Text(stringResource(R.string.app_name)) }) },
+    ) { innerPadding ->
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(innerPadding)
+                .padding(24.dp),
+            verticalArrangement = Arrangement.spacedBy(16.dp),
+        ) {
+            Text(stringResource(R.string.biometric_locked_title), style = MaterialTheme.typography.headlineSmall)
+            Text(stringResource(R.string.biometric_locked_body), style = MaterialTheme.typography.bodyLarge)
+            message?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+            Button(onClick = onUnlockRequested, modifier = Modifier.fillMaxWidth()) {
+                Text(stringResource(R.string.biometric_unlock_button))
+            }
         }
     }
 }

@@ -23,7 +23,7 @@
     <string name="review_navigation">المراجعة</string>
 
     <string name="settings_title">الإعدادات</string>
-    <string name="settings_empty_state">ستظهر الإعدادات هنا في مرحلة لاحقة.</string>
+    <string name="settings_empty_state">إعدادات الأمان وحدود الاستخدام وسجل العمليات.</string>
     <string name="settings_navigation">الإعدادات</string>
 
     <string name="provider_setup_intro">أضف مزودًا متوافقًا مع OpenAI API. يُرسل المفتاح إلى عنوان HTTPS الذي أدخلته فقط.</string>
@@ -120,7 +120,7 @@
     <string name="session_choose_provider">اختر مزودًا</string>
     <string name="session_task_label">مهمة الوكيل</string>
     <string name="session_task_hint">مثال: اشرح تدفق تسجيل الدخول واقترح اختبارًا ناقصًا.</string>
-    <string name="session_context_limits">حد الرسالة 8000 حرف؛ حتى 8 استدعاءات أدوات و6 جولات. تُقتطع قراءة الملف عند 16000 حرف. راجع الفروقات قبل أي خطوة لاحقة.</string>
+    <string name="session_context_limits">حد المهمة حتى %1$d حرف؛ حتى %2$d استدعاءات أدوات و%3$d جولات لكل دور. تُقتطع قراءة الملف عند %4$d حرف، والملف المقترح حتى %5$d حرف. راجع الفروقات قبل أي خطوة لاحقة.</string>
     <string name="session_stop_button">إيقاف الجلسة</string>
     <string name="session_send_button">إرسال المهمة</string>
     <string name="session_activity_title">خطوات الوكيل</string>
@@ -144,7 +144,8 @@
     <string name="session_error_too_large">تجاوز الطلب أو الرد حد الحجم المسموح.</string>
     <string name="session_error_github">تعذّر إكمال عملية قراءة GitHub.</string>
     <string name="session_error_limit">بلغت الجلسة حد الجولات أو الأدوات؛ أرسل مهمة جديدة للمتابعة.</string>
-    <string name="session_error_task">أدخل مهمة من 1 إلى 8000 حرف.</string>
+    <string name="session_error_task">أدخل مهمة من 1 إلى %1$d حرف.</string>
+    <string name="session_error_tool">تعذّر تنفيذ خطوة من الوكيل بسبب خطأ أو تجاوز حد؛ راجع الإعدادات ثم أعد المحاولة يدويًا.</string>
 
     <string name="review_intro">راجع كامل diff لكل ملف، ثم وافق أو ارفض الملفات واحدًا واحدًا. لا يُرسل أي تغيير قبل تأكيد النشر في الخطوة الأخيرة.</string>
     <string name="review_no_target">اختر مستودعًا وفرعًا قبل مراجعة التغييرات.</string>
@@ -193,4 +194,60 @@
     <string name="review_error_http">رفض GitHub النشر (HTTP %1$d). تحقق من حالة المستودع قبل إعادة المحاولة.</string>
     <string name="review_error_partial_pr">أُنشئ الفرع %1$s، لكن تعذر فتح طلب المراجعة (HTTP %2$d). يمكنك فتح طلبه يدويًا بعد التحقق.</string>
     <string name="review_error_generic">تعذر إكمال النشر. تحقق من حالة الفرع في GitHub قبل إعادة المحاولة.</string>
+
+    <string name="settings_intro">إدارة قفل الأسرار، حدود الجلسات، وسجل العمليات المحلي. لا يحفظ السجل نص المهمة أو الملفات أو المفاتيح.</string>
+    <string name="settings_biometric_title">قفل الوصول إلى الأسرار</string>
+    <string name="settings_biometric_explanation">يتطلب فتح التطبيق بصمة قوية، مع السماح بقفل الجهاز كخيار استرداد. يُعاد القفل عند مغادرة التطبيق.</string>
+    <string name="settings_biometric_on">القفل مفعّل</string>
+    <string name="settings_biometric_off">القفل غير مفعّل</string>
+    <string name="settings_limits_title">حدود الاستخدام المحلية</string>
+    <string name="settings_limit_task">المهمة: حتى %1$d حرف</string>
+    <string name="settings_limit_rounds">جولات النموذج لكل دور: %1$d</string>
+    <string name="settings_limit_tools">استدعاءات الأدوات لكل دور: %1$d</string>
+    <string name="settings_limit_context">أدوار المستخدم المحفوظة في السياق: %1$d</string>
+    <string name="settings_limit_file">قراءة الملف المرسلة للنموذج: حتى %1$d حرف</string>
+    <string name="settings_limit_proposed_file">حجم ملف المقترح الواحد: حتى %1$d حرف</string>
+    <string name="settings_limit_proposals">الملفات المقبولة للنشر في العملية الواحدة: %1$d</string>
+    <string name="settings_limits_note">هذه حدود محلية ثابتة. لا تمثل سقفًا ماليًا لدى المزود، ولا توجد إعادة محاولة صامتة.</string>
+    <string name="settings_history_title">سجل العمليات</string>
+    <string name="settings_history_privacy">يحفظ التطبيق نوع العملية ووقتها فقط، بحد أقصى 200 سجل؛ لا يحفظ الأسرار أو محتوى المهام والملفات.</string>
+    <string name="settings_history_empty">لا توجد عمليات مسجلة بعد.</string>
+    <string name="settings_clear_history">مسح السجل</string>
+    <string name="settings_clear_history_title">مسح سجل العمليات؟</string>
+    <string name="settings_clear_history_body">سيُحذف سجل العمليات المحلي نهائيًا.</string>
+    <string name="settings_clear_history_confirm">مسح السجل</string>
+    <string name="settings_delete_all_button">حذف جميع الأسرار والجلسات</string>
+    <string name="settings_delete_all_title">حذف جميع الأسرار والجلسات؟</string>
+    <string name="settings_delete_all_body">سيُحذف توكن GitHub ومفاتيح المزودين والإعدادات وسجل العمليات، وستُنهى الجلسات الحالية ويُعطّل قفل البصمة.</string>
+    <string name="settings_delete_all_confirm">حذف الكل</string>
+    <string name="settings_delete_error">تعذّر حذف كل البيانات؛ تحقق من مساحة التطبيق ثم أعد المحاولة.</string>
+
+    <string name="history_session_started">بدء جلسة وكيل</string>
+    <string name="history_session_completed">اكتمال جلسة وكيل</string>
+    <string name="history_session_cancelled">إيقاف جلسة وكيل</string>
+    <string name="history_session_failed">فشل جلسة وكيل</string>
+    <string name="history_tool_failed">تعذر تنفيذ أداة</string>
+    <string name="history_edit_proposed">إنشاء فرق محلي للمراجعة</string>
+    <string name="history_provider_added">إضافة مزود</string>
+    <string name="history_provider_removed">حذف مزود</string>
+    <string name="history_provider_test_ok">نجاح اختبار اتصال المزود</string>
+    <string name="history_provider_test_failed">فشل اختبار اتصال المزود</string>
+    <string name="history_github_saved">حفظ توكن GitHub</string>
+    <string name="history_github_removed">حذف توكن GitHub</string>
+    <string name="history_publish_succeeded">نجاح نشر التعديلات الموافق عليها</string>
+    <string name="history_publish_failed">فشل نشر التعديلات</string>
+
+    <string name="biometric_prompt_title">فتح خزنة الأسرار</string>
+    <string name="biometric_prompt_subtitle">تحقق من هويتك للمتابعة</string>
+    <string name="biometric_prompt_description">استخدم بصمة قوية أو قفل الجهاز كخيار استرداد.</string>
+    <string name="biometric_locked_title">التطبيق مقفل</string>
+    <string name="biometric_locked_body">افتح القفل للوصول إلى مفاتيح المزود وتوكن GitHub.</string>
+    <string name="biometric_unlock_button">فتح بالبصمة أو قفل الجهاز</string>
+    <string name="biometric_unlock_required">خزنة الأسرار مقفلة؛ افتح التطبيق بالبصمة أو قفل الجهاز أولًا.</string>
+    <string name="biometric_failed">لم يتم التحقق من الهوية؛ حاول مرة أخرى.</string>
+    <string name="biometric_auth_error">لم يكتمل التحقق؛ أعد المحاولة لفتح الخزنة.</string>
+    <string name="biometric_no_hardware">لا يتوفر مستشعر مصادقة متوافق على هذا الجهاز.</string>
+    <string name="biometric_unavailable">المصادقة الحيوية غير متاحة الآن؛ تحقق من إعدادات قفل الجهاز.</string>
+    <string name="biometric_not_enrolled">سجّل بصمة أو قفل جهاز في إعدادات Android ثم أعد المحاولة.</string>
+    <string name="biometric_save_error">تعذّر حفظ إعداد قفل الأسرار؛ لم يتغير وضع القفل.</string>
 </resources>

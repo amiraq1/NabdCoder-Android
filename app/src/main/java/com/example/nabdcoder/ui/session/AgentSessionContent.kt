@@ -30,6 +30,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
@@ -42,6 +43,10 @@ import com.example.nabdcoder.agent.FailureKind
 import com.example.nabdcoder.agent.GitHubAgentToolExecutor
 import com.example.nabdcoder.agent.ProposedEdit
 import com.example.nabdcoder.github.GitHubConnectionManager
+import com.example.nabdcoder.log.OperationHistory
+import com.example.nabdcoder.log.OperationKind
+import com.example.nabdcoder.log.SharedPreferencesOperationHistoryStorage
+import com.example.nabdcoder.limits.UsageLimits
 import com.example.nabdcoder.providers.ChatCancellation
 import com.example.nabdcoder.providers.ChatRequestMessage
 import com.example.nabdcoder.providers.ProviderConfig
@@ -55,6 +60,10 @@ fun AgentSessionContent(
     onOpenReview: (List<ProposedEdit>) -> Unit = {},
 ) {
     val context = LocalContext.current
+    val resources = LocalResources.current
+    val history = remember(context) {
+        OperationHistory(SharedPreferencesOperationHistoryStorage(context.applicationContext))
+    }
     val providerManager = remember(context) { ProviderManager(context.applicationContext) }
     val githubManager = remember(context) { GitHubConnectionManager(context.applicationContext) }
     val providers = remember(providerManager) {
@@ -205,7 +214,17 @@ fun AgentSessionContent(
             maxLines = 8,
             enabled = !isBusy,
         )
-        Text(stringResource(R.string.session_context_limits), style = MaterialTheme.typography.bodySmall)
+        Text(
+            stringResource(
+                R.string.session_context_limits,
+                UsageLimits.MAX_TASK_CHARS,
+                UsageLimits.MAX_TOOL_CALLS_PER_TURN,
+                UsageLimits.MAX_MODEL_ROUNDS_PER_TURN,
+                UsageLimits.MAX_FILE_CHARS_SENT_TO_MODEL,
+                UsageLimits.MAX_PROPOSED_FILE_CHARS,
+            ),
+            style = MaterialTheme.typography.bodySmall,
+        )
         errorMessage?.let { Text(it, color = MaterialTheme.colorScheme.error) }
 
         if (isBusy) {
@@ -223,6 +242,7 @@ fun AgentSessionContent(
                     val provider = selectedProvider ?: return@Button
                     val task = prompt.trim()
                     if (task.isBlank()) return@Button
+                    history.record(OperationKind.SESSION_STARTED)
                     prompt = ""
                     errorMessage = null
                     activity.clear()
@@ -250,29 +270,38 @@ fun AgentSessionContent(
                                         }
                                     }
                                     is AgentSessionEvent.ProposalReady -> {
+                                        history.record(OperationKind.EDIT_PROPOSED)
                                         proposals.removeAll { it.path == event.proposal.path }
                                         proposals.add(event.proposal)
                                     }
+                                    AgentSessionEvent.ToolFailed -> {
+                                        history.record(OperationKind.TOOL_FAILED)
+                                        errorMessage = resources.getString(R.string.session_error_tool)
+                                        addActivity(activity, resources.getString(R.string.session_error_tool))
+                                    }
                                     AgentSessionEvent.Completed -> {
+                                        history.record(OperationKind.SESSION_COMPLETED)
                                         isBusy = false
                                         activeCancellation = null
                                         if (assistantIndex in messages.indices && messages[assistantIndex].text.isBlank()) {
                                             messages[assistantIndex] = messages[assistantIndex].copy(
-                                                text = context.getString(R.string.session_empty_answer),
+                                                text = resources.getString(R.string.session_empty_answer),
                                             )
                                         }
-                                        addActivity(activity, context.getString(R.string.session_completed))
+                                        addActivity(activity, resources.getString(R.string.session_completed))
                                     }
                                     AgentSessionEvent.Cancelled -> {
+                                        history.record(OperationKind.SESSION_CANCELLED)
                                         isBusy = false
                                         activeCancellation = null
                                         if (assistantIndex in messages.indices && messages[assistantIndex].text.isBlank()) {
                                             messages[assistantIndex] = messages[assistantIndex].copy(
-                                                text = context.getString(R.string.session_cancelled),
+                                                text = resources.getString(R.string.session_cancelled),
                                             )
                                         }
                                     }
                                     is AgentSessionEvent.Failed -> {
+                                        history.record(OperationKind.SESSION_FAILED)
                                         isBusy = false
                                         activeCancellation = null
                                         val message = failureMessage(context, event.kind, event.httpStatus)
@@ -376,9 +405,10 @@ private fun failureMessage(context: Context, kind: FailureKind, status: Int?): S
     FailureKind.PROVIDER_HTTP -> context.getString(R.string.session_error_provider_http, status ?: 0)
     FailureKind.PROVIDER_RESPONSE -> context.getString(R.string.session_error_provider_response)
     FailureKind.PROVIDER_TOO_LARGE -> context.getString(R.string.session_error_too_large)
+    FailureKind.SECRET_LOCKED -> context.getString(R.string.biometric_unlock_required)
     FailureKind.GITHUB -> context.getString(R.string.session_error_github)
     FailureKind.SESSION_LIMIT -> context.getString(R.string.session_error_limit)
-    FailureKind.INVALID_TASK -> context.getString(R.string.session_error_task)
+    FailureKind.INVALID_TASK -> context.getString(R.string.session_error_task, UsageLimits.MAX_TASK_CHARS)
     FailureKind.CANCELLED -> context.getString(R.string.session_cancelled)
 }
 

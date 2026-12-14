@@ -28,6 +28,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.input.PasswordVisualTransformation
@@ -43,11 +44,18 @@ import com.example.nabdcoder.github.GitHubRepositoryListing
 import com.example.nabdcoder.github.GitHubSearchResult
 import com.example.nabdcoder.github.GitHubTree
 import com.example.nabdcoder.github.GitHubTreeEntry
+import com.example.nabdcoder.log.OperationHistory
+import com.example.nabdcoder.log.OperationKind
+import com.example.nabdcoder.log.SharedPreferencesOperationHistoryStorage
 
 @Composable
 fun GitHubRepositoryContent(onStartSession: (GitHubRepository, String) -> Unit = { _, _ -> }) {
     val context = LocalContext.current
+    val resources = LocalResources.current
     val manager = remember(context) { GitHubConnectionManager(context.applicationContext) }
+    val history = remember(context) {
+        OperationHistory(SharedPreferencesOperationHistoryStorage(context.applicationContext))
+    }
     val mainHandler = remember { Handler(Looper.getMainLooper()) }
     val repositories = remember { mutableStateListOf<GitHubRepository>() }
     val branches = remember { mutableStateListOf<GitHubBranch>() }
@@ -121,6 +129,7 @@ fun GitHubRepositoryContent(onStartSession: (GitHubRepository, String) -> Unit =
                     launchRequest(
                         request = { manager.connectAndListRepositories(submittedToken) },
                         onSuccess = { listing ->
+                            history.record(OperationKind.GITHUB_TOKEN_SAVED)
                             savedToken = true
                             showRepositories(listing, repositories) { errorMessage = it }
                             selectedRepository = null
@@ -407,6 +416,7 @@ fun GitHubRepositoryContent(onStartSession: (GitHubRepository, String) -> Unit =
                     confirmRemoveToken = false
                     try {
                         manager.removeToken()
+                        history.record(OperationKind.GITHUB_TOKEN_REMOVED)
                         savedToken = false
                         repositories.clear()
                         branches.clear()
@@ -418,7 +428,7 @@ fun GitHubRepositoryContent(onStartSession: (GitHubRepository, String) -> Unit =
                         }
                         errorMessage = null
                     } catch (_: Exception) {
-                        errorMessage = context.getString(R.string.github_error_storage)
+                        errorMessage = resources.getString(R.string.github_error_storage)
                     }
                 }) {
                     Text(stringResource(R.string.github_remove_token_confirm))
@@ -466,6 +476,7 @@ private fun clearBrowserState(
 private fun githubErrorMessage(context: Context, error: Throwable): String {
     val apiError = error as? GitHubApiException
     return when (apiError?.kind) {
+        GitHubApiException.Kind.SECRET_LOCKED -> context.getString(R.string.biometric_unlock_required)
         GitHubApiException.Kind.TOKEN_REQUIRED -> context.getString(R.string.github_error_token)
         GitHubApiException.Kind.UNAUTHORIZED -> context.getString(R.string.github_error_unauthorized)
         GitHubApiException.Kind.FORBIDDEN -> context.getString(R.string.github_error_forbidden)

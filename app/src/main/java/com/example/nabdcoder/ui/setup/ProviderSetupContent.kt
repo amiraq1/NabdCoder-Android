@@ -27,6 +27,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
@@ -34,11 +35,18 @@ import com.example.nabdcoder.R
 import com.example.nabdcoder.providers.ConnectionTestOutcome
 import com.example.nabdcoder.providers.ProviderConfig
 import com.example.nabdcoder.providers.ProviderManager
+import com.example.nabdcoder.log.OperationHistory
+import com.example.nabdcoder.log.OperationKind
+import com.example.nabdcoder.log.SharedPreferencesOperationHistoryStorage
 
 @Composable
 fun ProviderSetupContent() {
     val context = LocalContext.current
+    val resources = LocalResources.current
     val manager = remember(context) { ProviderManager(context) }
+    val history = remember(context) {
+        OperationHistory(SharedPreferencesOperationHistoryStorage(context.applicationContext))
+    }
     val providers = remember(manager) {
         mutableStateListOf<ProviderConfig>().apply { addAll(manager.providers()) }
     }
@@ -95,13 +103,14 @@ fun ProviderSetupContent() {
                     onClick = {
                         try {
                             val saved = manager.addProvider(name, baseUrl, apiKey)
+                            history.record(OperationKind.PROVIDER_ADDED)
                             providers.add(saved)
                             name = ""
                             baseUrl = ""
                             apiKey = ""
                             formError = null
                         } catch (_: IllegalArgumentException) {
-                            formError = context.getString(R.string.provider_invalid_fields)
+                            formError = resources.getString(R.string.provider_invalid_fields)
                         } catch (_: Exception) {
                             formError = saveError
                         }
@@ -129,6 +138,10 @@ fun ProviderSetupContent() {
                             outcomes.remove(provider.id)
                             Thread {
                                 val outcome = manager.testConnection(provider.id)
+                                history.record(
+                                    if (outcome is ConnectionTestOutcome.Success) OperationKind.PROVIDER_CONNECTION_SUCCEEDED
+                                    else OperationKind.PROVIDER_CONNECTION_FAILED,
+                                )
                                 mainHandler.post {
                                     testing.remove(provider.id)
                                     outcomes[provider.id] = outcome
@@ -150,6 +163,7 @@ fun ProviderSetupContent() {
                     onRemove = {
                         try {
                             manager.removeProvider(provider.id)
+                            history.record(OperationKind.PROVIDER_REMOVED)
                             providers.removeAll { it.id == provider.id }
                             outcomes.remove(provider.id)
                             testing.remove(provider.id)
@@ -267,6 +281,7 @@ private fun connectionFailureMessage(outcome: ConnectionTestOutcome.Failure): St
     ConnectionTestOutcome.Reason.INVALID_CONFIGURATION -> stringResource(R.string.provider_error_configuration)
     ConnectionTestOutcome.Reason.INVALID_URL -> stringResource(R.string.provider_error_url)
     ConnectionTestOutcome.Reason.KEY_UNAVAILABLE -> stringResource(R.string.provider_error_key)
+    ConnectionTestOutcome.Reason.SECRET_LOCKED -> stringResource(R.string.biometric_unlock_required)
     ConnectionTestOutcome.Reason.HTTP_STATUS -> stringResource(
         R.string.provider_error_http,
         outcome.httpStatus ?: 0,
