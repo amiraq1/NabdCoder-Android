@@ -1,5 +1,7 @@
 package com.example.nabdcoder.providers
 
+import com.example.nabdcoder.secrets.BiometricSessionLock
+import com.example.nabdcoder.secrets.SecretAccessLockedException
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.BufferedReader
@@ -40,6 +42,7 @@ class ChatCompletionException(
         HTTP_ERROR,
         INVALID_RESPONSE,
         TOO_LARGE,
+        SECRET_LOCKED,
         CANCELLED,
     }
 }
@@ -215,6 +218,11 @@ class OpenAiChatClient internal constructor(
             throw ChatCompletionException(ChatCompletionException.Kind.INVALID_CONFIGURATION)
         }
         cancellation.throwIfCancelled()
+        try {
+            BiometricSessionLock.requireAccess()
+        } catch (_: SecretAccessLockedException) {
+            throw ChatCompletionException(ChatCompletionException.Kind.SECRET_LOCKED)
+        }
         val payload = buildRequest(model, messages, tools).toString().toByteArray(StandardCharsets.UTF_8)
         if (payload.size > MAX_REQUEST_BYTES) {
             throw ChatCompletionException(ChatCompletionException.Kind.TOO_LARGE)

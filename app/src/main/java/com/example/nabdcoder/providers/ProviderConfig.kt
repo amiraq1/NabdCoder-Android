@@ -19,6 +19,7 @@ sealed class ConnectionTestOutcome {
         INVALID_CONFIGURATION,
         INVALID_URL,
         KEY_UNAVAILABLE,
+        SECRET_LOCKED,
         HTTP_STATUS,
         INVALID_RESPONSE,
         NETWORK,

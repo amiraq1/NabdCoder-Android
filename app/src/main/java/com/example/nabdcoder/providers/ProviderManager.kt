@@ -3,6 +3,7 @@ package com.example.nabdcoder.providers
 import android.content.Context
 import com.example.nabdcoder.secrets.AesGcmSecretCipher
 import com.example.nabdcoder.secrets.AndroidKeystoreSecretKeyProvider
+import com.example.nabdcoder.secrets.SecretAccessLockedException
 import com.example.nabdcoder.secrets.SecretStore
 import com.example.nabdcoder.secrets.SharedPreferencesSecretStorage
 import org.json.JSONObject
@@ -64,6 +65,8 @@ class ProviderManager(
             ?: return ConnectionTestOutcome.Failure(ConnectionTestOutcome.Reason.INVALID_CONFIGURATION)
         val apiKey = try {
             secrets.getSecret(id)
+        } catch (_: SecretAccessLockedException) {
+            return ConnectionTestOutcome.Failure(ConnectionTestOutcome.Reason.SECRET_LOCKED)
         } catch (_: Exception) {
             null
         } ?: return ConnectionTestOutcome.Failure(ConnectionTestOutcome.Reason.KEY_UNAVAILABLE)
@@ -84,6 +87,8 @@ class ProviderManager(
             ?: throw ChatCompletionException(ChatCompletionException.Kind.INVALID_CONFIGURATION)
         val apiKey = try {
             secrets.getSecret(id)
+        } catch (_: SecretAccessLockedException) {
+            throw ChatCompletionException(ChatCompletionException.Kind.SECRET_LOCKED)
         } catch (_: Exception) {
             null
         } ?: throw ChatCompletionException(ChatCompletionException.Kind.INVALID_CONFIGURATION)
@@ -117,6 +122,12 @@ class ProviderManager(
             .remove(providerKey(id, "model"))
         check(editor.commit())
         secrets.deleteSecret(id)
+    }
+
+    @Synchronized
+    fun deleteAllProvidersAndSecrets() {
+        secrets.deleteAllSecrets()
+        check(preferences.edit().clear().commit())
     }
 
     private fun providerKey(id: String, field: String): String = "provider.$id.$field"

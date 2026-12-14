@@ -1,5 +1,7 @@
 package com.example.nabdcoder.providers
 
+import com.example.nabdcoder.secrets.BiometricSessionLock
+import com.example.nabdcoder.secrets.SecretAccessLockedException
 import org.json.JSONObject
 import java.io.IOException
 import java.net.URI
@@ -27,6 +29,7 @@ class OpenAiCompatibleConnectionTester {
             connection.setRequestProperty("Accept", "application/json")
             connection.setRequestProperty("Authorization", "Bearer $apiKey")
 
+            BiometricSessionLock.requireAccess()
             val status = connection.responseCode
             if (status !in HTTP_SUCCESS_RANGE) {
                 connection.errorStream?.close()
@@ -43,6 +46,8 @@ class OpenAiCompatibleConnectionTester {
                 }.distinct().take(MAX_MODELS)
                 ConnectionTestOutcome.Success(models)
             }
+        } catch (_: SecretAccessLockedException) {
+            ConnectionTestOutcome.Failure(ConnectionTestOutcome.Reason.SECRET_LOCKED)
         } catch (_: IOException) {
             ConnectionTestOutcome.Failure(ConnectionTestOutcome.Reason.NETWORK)
         } catch (_: Exception) {

@@ -52,6 +52,22 @@ class SecretStoreTest {
     }
 
     @Test
+    fun biometricSessionLockBlocksSecretReadsUntilUnlocked() {
+        val storage = MemorySecretValueStorage()
+        val store = SecretStore(storage, newCipher())
+        store.putSecret("provider-1", "saved-key")
+
+        BiometricSessionLock.update(isEnabled = true, isUnlocked = false)
+        try {
+            assertThrows(SecretAccessLockedException::class.java) { store.getSecret("provider-1") }
+            BiometricSessionLock.update(isEnabled = true, isUnlocked = true)
+            assertEquals("saved-key", store.getSecret("provider-1"))
+        } finally {
+            BiometricSessionLock.update(isEnabled = false, isUnlocked = true)
+        }
+    }
+
+    @Test
     fun usesFreshRandomIvAndRejectsTampering() {
         val cipher = newCipher()
         val first = cipher.encrypt("same secret")
@@ -59,7 +75,8 @@ class SecretStoreTest {
         assertNotEquals(first, second)
 
         val pieces = first.split(':')
-        val damaged = "${pieces[0]}:${pieces[1].dropLast(1)}A"
+        val changedFirstCiphertextCharacter = if (pieces[1].first() == 'A') 'B' else 'A'
+        val damaged = "${pieces[0]}:$changedFirstCiphertextCharacter${pieces[1].drop(1)}"
         assertThrows(SecretCipherException::class.java) { cipher.decrypt(damaged) }
     }
 

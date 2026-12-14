@@ -3,6 +3,7 @@ package com.example.nabdcoder.github
 import android.content.Context
 import com.example.nabdcoder.secrets.AesGcmSecretCipher
 import com.example.nabdcoder.secrets.AndroidKeystoreSecretKeyProvider
+import com.example.nabdcoder.secrets.SecretAccessLockedException
 import com.example.nabdcoder.secrets.SecretStore
 import com.example.nabdcoder.secrets.SharedPreferencesSecretStorage
 
@@ -81,6 +82,8 @@ class GitHubConnectionManager(
     private fun <T> withToken(action: (String) -> T): T {
         val token = try {
             secrets.getSecret(TOKEN_ID)
+        } catch (_: SecretAccessLockedException) {
+            throw GitHubApiException(GitHubApiException.Kind.SECRET_LOCKED)
         } catch (_: Exception) {
             null
         } ?: throw GitHubApiException(GitHubApiException.Kind.TOKEN_REQUIRED)

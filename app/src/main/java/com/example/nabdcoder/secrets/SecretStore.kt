@@ -18,17 +18,20 @@ class SecretStore(
     private val cipher: SecretCipher,
 ) {
     fun putSecret(id: String, secret: String) {
+        BiometricSessionLock.requireAccess()
         validateId(id)
         require(secret.isNotEmpty())
         storage.write(id, cipher.encrypt(secret))
     }
 
     fun getSecret(id: String): String? {
+        BiometricSessionLock.requireAccess()
         validateId(id)
         return storage.read(id)?.let(cipher::decrypt)
     }
 
     fun deleteSecret(id: String) {
+        BiometricSessionLock.requireAccess()
         validateId(id)
         storage.delete(id)
     }
