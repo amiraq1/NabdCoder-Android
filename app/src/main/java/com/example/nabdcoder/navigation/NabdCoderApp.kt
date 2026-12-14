@@ -29,9 +29,11 @@ import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
 import com.example.nabdcoder.R
+import com.example.nabdcoder.agent.ProposedEdit
 import com.example.nabdcoder.agent.AgentSessionTarget
 import com.example.nabdcoder.ui.setup.ProviderSetupContent
 import com.example.nabdcoder.ui.github.GitHubRepositoryContent
+import com.example.nabdcoder.ui.review.ReviewContent
 import com.example.nabdcoder.ui.session.AgentSessionContent
 import com.example.nabdcoder.ui.theme.NabdCoderTheme
 
@@ -39,6 +41,7 @@ import com.example.nabdcoder.ui.theme.NabdCoderTheme
 fun NabdCoderApp() {
     val navController = rememberNavController()
     var sessionTarget by remember { mutableStateOf<AgentSessionTarget?>(null) }
+    var reviewProposals by remember { mutableStateOf<List<ProposedEdit>>(emptyList()) }
 
     NabdCoderTheme {
         CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
@@ -52,6 +55,7 @@ fun NabdCoderApp() {
                         DestinationScreen(
                             destination = destination,
                             sessionTarget = sessionTarget,
+                            reviewProposals = reviewProposals,
                             onNavigate = { targetPath ->
                                 navController.navigate(targetPath) {
                                     launchSingleTop = true
@@ -60,6 +64,12 @@ fun NabdCoderApp() {
                             onStartSession = { repository, branch ->
                                 sessionTarget = AgentSessionTarget(repository, branch)
                                 navController.navigate(AppRoute.Session.path) {
+                                    launchSingleTop = true
+                                }
+                            },
+                            onOpenReview = { proposals ->
+                                reviewProposals = proposals
+                                navController.navigate(AppRoute.Review.path) {
                                     launchSingleTop = true
                                 }
                             },
@@ -76,8 +86,10 @@ fun NabdCoderApp() {
 private fun DestinationScreen(
     destination: AppRoute,
     sessionTarget: AgentSessionTarget?,
+    reviewProposals: List<ProposedEdit>,
     onNavigate: (String) -> Unit,
     onStartSession: (com.example.nabdcoder.github.GitHubRepository, String) -> Unit,
+    onOpenReview: (List<ProposedEdit>) -> Unit,
 ) {
     Scaffold(
         topBar = {
@@ -118,7 +130,9 @@ private fun DestinationScreen(
                     target = sessionTarget,
                     onChooseRepository = { onNavigate(AppRoute.Repositories.path) },
                     onChooseProvider = { onNavigate(AppRoute.Setup.path) },
+                    onOpenReview = onOpenReview,
                 )
+                AppRoute.Review -> ReviewContent(target = sessionTarget, proposals = reviewProposals)
                 else -> Text(
                     text = stringResource(destination.emptyStateResId),
                     style = MaterialTheme.typography.bodyLarge,

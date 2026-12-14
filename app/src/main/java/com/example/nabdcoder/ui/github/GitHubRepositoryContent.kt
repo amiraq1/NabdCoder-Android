@@ -475,6 +475,7 @@ private fun githubErrorMessage(context: Context, error: Throwable): String {
         GitHubApiException.Kind.INVALID_RESPONSE -> context.getString(R.string.github_error_response)
         GitHubApiException.Kind.TOO_LARGE -> context.getString(R.string.github_error_too_large)
         GitHubApiException.Kind.INVALID_ARGUMENT -> context.getString(R.string.github_error_query)
+        GitHubApiException.Kind.CONFLICT -> context.getString(R.string.github_error_conflict)
         GitHubApiException.Kind.HTTP_ERROR -> context.getString(
             R.string.github_error_http,
             apiError.httpStatus ?: 0,

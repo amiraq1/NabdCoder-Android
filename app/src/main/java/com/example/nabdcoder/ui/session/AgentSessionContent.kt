@@ -52,6 +52,7 @@ fun AgentSessionContent(
     target: AgentSessionTarget?,
     onChooseRepository: () -> Unit,
     onChooseProvider: () -> Unit,
+    onOpenReview: (List<ProposedEdit>) -> Unit = {},
 ) {
     val context = LocalContext.current
     val providerManager = remember(context) { ProviderManager(context.applicationContext) }
@@ -346,6 +347,14 @@ fun AgentSessionContent(
                         )
                     }
                 }
+            }
+        }
+        if (proposals.isNotEmpty()) {
+            Button(
+                onClick = { onOpenReview(proposals.toList()) },
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Text(stringResource(R.string.session_open_review))
             }
         }
     }
