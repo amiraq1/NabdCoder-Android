@@ -94,6 +94,16 @@ class ReviewApprovalGateTest {
         assertEquals(0, calls)
     }
 
+    @Test
+    fun reviewDraftIsBoundToItsOriginatingRepositoryAndBranch() {
+        val draft = ReviewDraft(target, listOf(reviewed("README.md", FileReviewDecision.PENDING).proposal))
+
+        assertTrue(draft.isFor(target))
+        assertTrue(!draft.isFor(target.copy(branch = "release")))
+        assertTrue(!draft.isFor(target.copy(repository = GitHubRepository("octo/other", null, "main", false))))
+        assertTrue(!draft.isFor(null))
+    }
+
     private fun reviewed(path: String, decision: FileReviewDecision) = ReviewedProposal(
         proposal = ProposedEdit(
             path = path,

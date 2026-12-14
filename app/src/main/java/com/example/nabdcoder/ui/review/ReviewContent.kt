@@ -37,7 +37,10 @@ import com.example.nabdcoder.github.GitHubApiException
 import com.example.nabdcoder.github.GitHubConnectionManager
 
 @Composable
-fun ReviewContent(target: AgentSessionTarget?, proposals: List<ProposedEdit>) {
+internal fun ReviewContent(draft: ReviewDraft?, currentTarget: AgentSessionTarget?) {
+    val target = draft?.target
+    val proposals = draft?.proposals.orEmpty()
+    val targetMatchesCurrent = draft?.isFor(currentTarget) == true
     val context = LocalContext.current
     val githubManager = remember(context) { GitHubConnectionManager(context.applicationContext) }
     val mainHandler = remember { Handler(Looper.getMainLooper()) }
@@ -86,6 +89,9 @@ fun ReviewContent(target: AgentSessionTarget?, proposals: List<ProposedEdit>) {
                 stringResource(R.string.review_target, target.repository.fullName, target.branch),
                 style = MaterialTheme.typography.titleSmall,
             )
+            if (!targetMatchesCurrent) {
+                Text(stringResource(R.string.review_target_mismatch), color = MaterialTheme.colorScheme.error)
+            }
         }
         if (proposals.isEmpty()) {
             Text(stringResource(R.string.review_no_proposals), style = MaterialTheme.typography.bodyMedium)
@@ -209,7 +215,7 @@ fun ReviewContent(target: AgentSessionTarget?, proposals: List<ProposedEdit>) {
             Text(stringResource(R.string.review_write_token_help), style = MaterialTheme.typography.bodySmall)
             Button(
                 onClick = { showConfirmation = true },
-                enabled = !isBusy && approvedCount > 0 && branchName.isNotBlank() &&
+                enabled = !isBusy && targetMatchesCurrent && approvedCount > 0 && branchName.isNotBlank() &&
                     commitMessage.isNotBlank() && writeToken.isNotBlank(),
                 modifier = Modifier.fillMaxWidth(),
             ) {
@@ -263,6 +269,12 @@ fun ReviewContent(target: AgentSessionTarget?, proposals: List<ProposedEdit>) {
             },
             confirmButton = {
                 TextButton(onClick = {
+                    if (!targetMatchesCurrent) {
+                        showConfirmation = false
+                        writeToken = ""
+                        errorMessage = context.getString(R.string.review_target_mismatch)
+                        return@TextButton
+                    }
                     showConfirmation = false
                     isBusy = true
                     errorMessage = null

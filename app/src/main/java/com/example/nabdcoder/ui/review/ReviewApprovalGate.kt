@@ -16,6 +16,13 @@ internal data class ReviewedProposal(
     val decision: FileReviewDecision,
 )
 
+internal data class ReviewDraft(
+    val target: AgentSessionTarget,
+    val proposals: List<ProposedEdit>,
+)
+
+internal fun ReviewDraft.isFor(target: AgentSessionTarget?): Boolean = this.target == target
+
 internal enum class ReviewPublishAction {
     COMMIT_TO_NEW_BRANCH,
     OPEN_PULL_REQUEST,

@@ -150,6 +150,7 @@
     <string name="review_no_target">اختر مستودعًا وفرعًا قبل مراجعة التغييرات.</string>
     <string name="review_no_proposals">لا توجد فروقات مقترحة لهذه الجلسة.</string>
     <string name="review_target">المستودع: %1$s · الفرع الأساسي: %2$s</string>
+    <string name="review_target_mismatch">تغيّر المستودع أو الفرع منذ إنشاء هذه المراجعة؛ لن يُسمح بالنشر. ارجع إلى الجلسة الأصلية وافتح مراجعتها من جديد.</string>
     <string name="review_file_title">ملف للمراجعة · %1$s</string>
     <string name="review_new_file_title">ملف جديد للمراجعة · %1$s</string>
     <string name="review_status_pending">بانتظار قرارك</string>
