@@ -14,9 +14,15 @@ private val NabdCoderColors = darkColorScheme(
     onSecondary = Color(0xFF211536),
     background = Color(0xFF0D0B11),
     surface = Color(0xFF17141E),
+    surfaceVariant = Color(0xFF25212D),
     onSurface = Color(0xFFF2EFF7),
-    onSurfaceVariant = Color(0xFFBEB7CA),
-    outline = Color(0xFF625A70),
+    onSurfaceVariant = Color(0xFFC4BED0),
+    outline = Color(0xFF756E81),
+    outlineVariant = Color(0xFF4A4554),
+    error = Color(0xFFFFB4AB),
+    onError = Color(0xFF690005),
+    errorContainer = Color(0xFF93000A),
+    onErrorContainer = Color(0xFFFFDAD6),
 )
 
 @Composable

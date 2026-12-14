@@ -2,13 +2,17 @@ package com.example.nabdcoder.navigation
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
@@ -21,6 +25,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.LayoutDirection
@@ -40,6 +45,7 @@ import com.example.nabdcoder.ui.review.ReviewDraft
 import com.example.nabdcoder.ui.review.ReviewContent
 import com.example.nabdcoder.ui.session.AgentSessionContent
 import com.example.nabdcoder.ui.settings.SettingsContent
+import com.example.nabdcoder.ui.components.NabdCoderTopBar
 import com.example.nabdcoder.ui.theme.NabdCoderTheme
 
 @Composable
@@ -177,58 +183,64 @@ private fun DestinationScreen(
 
     Scaffold(
         topBar = {
-            TopAppBar(
-                title = { Text(text = stringResource(destination.titleResId)) },
+            NabdCoderTopBar(
+                title = stringResource(destination.titleResId),
+                currentDestination = destination,
+                onNavigate = onNavigate,
             )
         },
         containerColor = MaterialTheme.colorScheme.background,
     ) { innerPadding ->
-        Column(
+        Box(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(innerPadding)
-                .verticalScroll(rememberScrollState())
-                .padding(horizontal = 24.dp, vertical = 24.dp),
-            verticalArrangement = Arrangement.spacedBy(16.dp),
+                .padding(innerPadding),
+            contentAlignment = Alignment.TopCenter,
         ) {
-            when (destination) {
-                AppRoute.Setup -> ProviderSetupContent()
-                AppRoute.Repositories -> GitHubRepositoryContent(onStartSession = onStartSession)
-                AppRoute.Sessions -> Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    Text(
-                        text = sessionTarget?.let {
-                            stringResource(R.string.sessions_current_target, it.repository.fullName, it.branch)
-                        } ?: stringResource(R.string.sessions_empty_state),
-                        style = MaterialTheme.typography.bodyLarge,
+            Column(
+                modifier = Modifier
+                    .widthIn(max = 840.dp)
+                    .fillMaxWidth()
+                    .verticalScroll(rememberScrollState())
+                    .padding(horizontal = 24.dp, vertical = 24.dp),
+                verticalArrangement = Arrangement.spacedBy(16.dp),
+            ) {
+                when (destination) {
+                    AppRoute.Setup -> ProviderSetupContent()
+                    AppRoute.Repositories -> GitHubRepositoryContent(onStartSession = onStartSession)
+                    AppRoute.Sessions -> Card(
+                        modifier = Modifier.fillMaxWidth(),
+                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(20.dp),
+                            verticalArrangement = Arrangement.spacedBy(12.dp),
+                        ) {
+                            Text(
+                                text = sessionTarget?.let {
+                                    stringResource(R.string.sessions_current_target, it.repository.fullName, it.branch)
+                                } ?: stringResource(R.string.sessions_empty_state),
+                                style = MaterialTheme.typography.bodyLarge,
+                            )
+                            Button(
+                                onClick = {
+                                    onNavigate(if (sessionTarget == null) AppRoute.Repositories.path else AppRoute.Session.path)
+                                },
+                                modifier = Modifier.fillMaxWidth(),
+                            ) {
+                                Text(stringResource(if (sessionTarget == null) R.string.sessions_choose_target else R.string.sessions_open_current))
+                            }
+                        }
+                    }
+                    AppRoute.Session -> Unit
+                    AppRoute.Review -> ReviewContent(draft = reviewDraft, currentTarget = sessionTarget)
+                    AppRoute.Settings -> SettingsContent(
+                        onEnableBiometric = onEnableBiometric,
+                        onDisableBiometric = onDisableBiometric,
+                        onDeleteAllData = onDeleteAllData,
                     )
-                    Button(
-                        onClick = {
-                            onNavigate(if (sessionTarget == null) AppRoute.Repositories.path else AppRoute.Session.path)
-                        },
-                        modifier = Modifier.fillMaxWidth(),
-                    ) {
-                        Text(stringResource(if (sessionTarget == null) R.string.sessions_choose_target else R.string.sessions_open_current))
-                    }
                 }
-                AppRoute.Session -> Unit
-                AppRoute.Review -> ReviewContent(draft = reviewDraft, currentTarget = sessionTarget)
-                AppRoute.Settings -> SettingsContent(
-                    onEnableBiometric = onEnableBiometric,
-                    onDisableBiometric = onDisableBiometric,
-                    onDeleteAllData = onDeleteAllData,
-                )
             }
-
-            AppRoute.entries
-                .filterNot { it == destination }
-                .forEach { target ->
-                    Button(
-                        onClick = { onNavigate(target.path) },
-                        modifier = Modifier.fillMaxWidth(),
-                    ) {
-                        Text(text = stringResource(target.navigationLabelResId))
-                    }
-                }
         }
     }
 }
@@ -240,18 +252,30 @@ private fun SecretLockScreen(message: String?, onUnlockRequested: () -> Unit) {
     Scaffold(
         topBar = { TopAppBar(title = { Text(stringResource(R.string.app_name)) }) },
     ) { innerPadding ->
-        Column(
+        Box(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(innerPadding)
                 .padding(24.dp),
-            verticalArrangement = Arrangement.spacedBy(16.dp),
+            contentAlignment = Alignment.Center,
         ) {
-            Text(stringResource(R.string.biometric_locked_title), style = MaterialTheme.typography.headlineSmall)
-            Text(stringResource(R.string.biometric_locked_body), style = MaterialTheme.typography.bodyLarge)
-            message?.let { Text(it, color = MaterialTheme.colorScheme.error) }
-            Button(onClick = onUnlockRequested, modifier = Modifier.fillMaxWidth()) {
-                Text(stringResource(R.string.biometric_unlock_button))
+            Card(
+                modifier = Modifier
+                    .widthIn(max = 520.dp)
+                    .fillMaxWidth(),
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+            ) {
+                Column(
+                    modifier = Modifier.padding(24.dp),
+                    verticalArrangement = Arrangement.spacedBy(16.dp),
+                ) {
+                    Text(stringResource(R.string.biometric_locked_title), style = MaterialTheme.typography.headlineSmall)
+                    Text(stringResource(R.string.biometric_locked_body), style = MaterialTheme.typography.bodyLarge)
+                    message?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+                    Button(onClick = onUnlockRequested, modifier = Modifier.fillMaxWidth()) {
+                        Text(stringResource(R.string.biometric_unlock_button))
+                    }
+                }
             }
         }
     }

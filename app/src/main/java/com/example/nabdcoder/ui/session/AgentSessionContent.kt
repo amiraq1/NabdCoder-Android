@@ -32,7 +32,6 @@ import androidx.compose.animation.core.tween
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.CenterAlignedTopAppBar
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -55,6 +54,8 @@ import androidx.compose.runtime.key
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
@@ -63,6 +64,8 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -83,6 +86,7 @@ import com.example.nabdcoder.log.SharedPreferencesOperationHistoryStorage
 import com.example.nabdcoder.limits.UsageLimits
 import com.example.nabdcoder.navigation.AppRoute
 import com.example.nabdcoder.ui.motion.MotionSection
+import com.example.nabdcoder.ui.components.NabdCoderTopBar
 import com.example.nabdcoder.providers.ChatCancellation
 import com.example.nabdcoder.providers.ChatRequestMessage
 import com.example.nabdcoder.providers.ProviderConfig
@@ -147,8 +151,9 @@ fun AgentSessionContent(
     var isBusy by remember { mutableStateOf(false) }
     var errorMessage by remember { mutableStateOf<String?>(null) }
     var providerMenuExpanded by remember { mutableStateOf(false) }
-    var navigationMenuExpanded by remember { mutableStateOf(false) }
     var activeCancellation by remember { mutableStateOf<ChatCancellation?>(null) }
+    val sendButtonDescription = stringResource(R.string.home_send_content_description)
+    val stopButtonDescription = stringResource(R.string.home_stop_content_description)
 
     LaunchedEffect(providers.size) {
         if (selectedProviderId == null) selectedProviderId = providers.firstOrNull { !it.selectedModel.isNullOrBlank() }?.id
@@ -255,38 +260,10 @@ fun AgentSessionContent(
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
         topBar = {
-            CenterAlignedTopAppBar(
-                title = {
-                    Text(
-                        text = stringResource(R.string.app_name),
-                        fontWeight = FontWeight.SemiBold,
-                    )
-                },
-                navigationIcon = {
-                    Box {
-                        TextButton(onClick = { navigationMenuExpanded = true }) {
-                            Text(
-                                text = "≡",
-                                style = MaterialTheme.typography.headlineSmall,
-                                color = MaterialTheme.colorScheme.primary,
-                            )
-                        }
-                        DropdownMenu(
-                            expanded = navigationMenuExpanded,
-                            onDismissRequest = { navigationMenuExpanded = false },
-                        ) {
-                            listOf(AppRoute.Setup, AppRoute.Sessions, AppRoute.Review, AppRoute.Settings).forEach { route ->
-                                DropdownMenuItem(
-                                    text = { Text(stringResource(route.navigationLabelResId)) },
-                                    onClick = {
-                                        navigationMenuExpanded = false
-                                        onNavigate(route.path)
-                                    },
-                                )
-                            }
-                        }
-                    }
-                },
+            NabdCoderTopBar(
+                title = stringResource(R.string.app_name),
+                currentDestination = AppRoute.Session,
+                onNavigate = onNavigate,
             )
         },
         bottomBar = {
@@ -372,6 +349,9 @@ fun AgentSessionContent(
                             if (isBusy) activeCancellation?.cancel() else sendTask()
                         },
                         enabled = isBusy || (taskPrompt.isNotBlank() && selectedProvider != null),
+                        modifier = Modifier.semantics(mergeDescendants = true) {
+                            contentDescription = if (isBusy) stopButtonDescription else sendButtonDescription
+                        },
                     ) {
                         AnimatedContent(
                             targetState = isBusy,
@@ -380,13 +360,7 @@ fun AgentSessionContent(
                                     fadeOut(animationSpec = tween(80))
                             },
                             label = "session-send-stop-state",
-                        ) { busy ->
-                            Text(
-                                text = if (busy) "■" else "↑",
-                                style = MaterialTheme.typography.titleLarge,
-                                color = MaterialTheme.colorScheme.onPrimary,
-                            )
-                        }
+                        ) { busy -> SessionActionIcon(isBusy = busy) }
                     }
                     OutlinedTextField(
                         value = taskPrompt,
@@ -681,6 +655,44 @@ private fun NabdCoderMark() {
                 path = pulse,
                 color = Color.White,
                 style = Stroke(width = size.minDimension * 0.09f, cap = StrokeCap.Round),
+            )
+        }
+    }
+}
+
+@Composable
+private fun SessionActionIcon(isBusy: Boolean) {
+    val iconColor = MaterialTheme.colorScheme.onPrimary
+    Canvas(modifier = Modifier.size(20.dp)) {
+        val stroke = size.minDimension * 0.11f
+        if (isBusy) {
+            drawRect(
+                color = iconColor,
+                topLeft = Offset(size.width * 0.28f, size.height * 0.28f),
+                size = Size(size.width * 0.44f, size.height * 0.44f),
+            )
+        } else {
+            val tip = Offset(size.width * 0.5f, size.height * 0.16f)
+            drawLine(
+                color = iconColor,
+                start = tip,
+                end = Offset(size.width * 0.22f, size.height * 0.44f),
+                strokeWidth = stroke,
+                cap = StrokeCap.Round,
+            )
+            drawLine(
+                color = iconColor,
+                start = tip,
+                end = Offset(size.width * 0.78f, size.height * 0.44f),
+                strokeWidth = stroke,
+                cap = StrokeCap.Round,
+            )
+            drawLine(
+                color = iconColor,
+                start = Offset(size.width * 0.5f, size.height * 0.18f),
+                end = Offset(size.width * 0.5f, size.height * 0.82f),
+                strokeWidth = stroke,
+                cap = StrokeCap.Round,
             )
         }
     }
