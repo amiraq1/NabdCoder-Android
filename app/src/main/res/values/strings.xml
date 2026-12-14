@@ -25,4 +25,34 @@
     <string name="settings_title">الإعدادات</string>
     <string name="settings_empty_state">ستظهر الإعدادات هنا في مرحلة لاحقة.</string>
     <string name="settings_navigation">الإعدادات</string>
+
+    <string name="provider_setup_intro">أضف مزودًا متوافقًا مع OpenAI API. يُرسل المفتاح إلى عنوان HTTPS الذي أدخلته فقط.</string>
+    <string name="provider_add_title">إضافة مزود</string>
+    <string name="provider_name_label">اسم المزود</string>
+    <string name="provider_base_url_label">عنوان API الأساسي (HTTPS)</string>
+    <string name="provider_api_key_label">مفتاح API</string>
+    <string name="provider_key_storage_note">يُحفظ المفتاح مشفّرًا بمفتاح Android Keystore، ولا يُعرض بعد الحفظ.</string>
+    <string name="provider_save_button">حفظ المزود</string>
+    <string name="provider_save_error">تعذّر حفظ المزود بأمان. أعد المحاولة.</string>
+    <string name="provider_invalid_fields">أدخل اسمًا ومفتاحًا وعنوان HTTPS صالحًا بلا بيانات اعتماد أو معاملات في العنوان.</string>
+    <string name="provider_empty_list">لم تُضف مزودين بعد.</string>
+    <string name="provider_list_title">المزودون المحفوظون</string>
+    <string name="provider_test_button">اختبار الاتصال وجلب النماذج</string>
+    <string name="provider_testing">جارٍ اختبار الاتصال…</string>
+    <string name="provider_connection_success">نجح الاتصال، عُثر على %1$d نموذجًا.</string>
+    <string name="provider_connection_no_models">نجح الاتصال لكن لم تُرجع الخدمة نماذج قابلة للاختيار.</string>
+    <string name="provider_current_model">النموذج المحدد: %1$s</string>
+    <string name="provider_no_model_selected">لم يُحدد بعد</string>
+    <string name="provider_choose_model">اختر نموذجًا</string>
+    <string name="provider_error_configuration">تعذّر العثور على إعداد المزود؛ أعد إضافته.</string>
+    <string name="provider_error_url">عنوان المزود غير صالح. استخدم عنوان HTTPS بلا بيانات اعتماد أو معاملات.</string>
+    <string name="provider_error_key">تعذّر فتح المفتاح المحفوظ. أعد إضافة المزود ومفتاحه.</string>
+    <string name="provider_error_http">رفض المزود الطلب (HTTP %1$d). تحقق من العنوان والمفتاح.</string>
+    <string name="provider_error_response">استجابة المزود غير متوافقة مع قائمة نماذج OpenAI API.</string>
+    <string name="provider_error_network">تعذّر الاتصال. تحقق من الشبكة وعنوان المزود.</string>
+    <string name="provider_remove_button">حذف</string>
+    <string name="provider_remove_title">حذف المزود</string>
+    <string name="provider_remove_confirmation">سيُحذف «%1$s» ومفتاحه المشفّر من هذا الجهاز.</string>
+    <string name="provider_remove_confirm">حذف المزود</string>
+    <string name="cancel">إلغاء</string>
 </resources>
