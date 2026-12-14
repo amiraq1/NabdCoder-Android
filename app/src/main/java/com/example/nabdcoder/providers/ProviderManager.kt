@@ -5,6 +5,7 @@ import com.example.nabdcoder.secrets.AesGcmSecretCipher
 import com.example.nabdcoder.secrets.AndroidKeystoreSecretKeyProvider
 import com.example.nabdcoder.secrets.SecretStore
 import com.example.nabdcoder.secrets.SharedPreferencesSecretStorage
+import org.json.JSONObject
 import java.util.UUID
 
 class ProviderManager(
@@ -17,6 +18,7 @@ class ProviderManager(
         SharedPreferencesSecretStorage(appContext),
         AesGcmSecretCipher(AndroidKeystoreSecretKeyProvider()),
     )
+    private val chatClient = OpenAiChatClient()
 
     @Synchronized
     fun providers(): List<ProviderConfig> {
@@ -66,6 +68,34 @@ class ProviderManager(
             null
         } ?: return ConnectionTestOutcome.Failure(ConnectionTestOutcome.Reason.KEY_UNAVAILABLE)
         return connectionTester.test(provider.baseUrl, apiKey)
+    }
+
+    @Synchronized
+    internal fun streamCompletion(
+        id: String,
+        messages: List<ChatRequestMessage>,
+        tools: List<JSONObject>,
+        cancellation: ChatCancellation,
+        onContentDelta: (String) -> Unit,
+    ): ChatCompletion {
+        val provider = providers().firstOrNull { it.id == id }
+            ?: throw ChatCompletionException(ChatCompletionException.Kind.INVALID_CONFIGURATION)
+        val model = provider.selectedModel
+            ?: throw ChatCompletionException(ChatCompletionException.Kind.INVALID_CONFIGURATION)
+        val apiKey = try {
+            secrets.getSecret(id)
+        } catch (_: Exception) {
+            null
+        } ?: throw ChatCompletionException(ChatCompletionException.Kind.INVALID_CONFIGURATION)
+        return chatClient.streamCompletion(
+            baseUrl = provider.baseUrl,
+            apiKey = apiKey,
+            model = model,
+            messages = messages,
+            tools = tools,
+            cancellation = cancellation,
+            onContentDelta = onContentDelta,
+        )
     }
 
     @Synchronized
