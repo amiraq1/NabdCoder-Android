@@ -3,21 +3,40 @@ package com.example.nabdcoder.ui.session
 import android.content.Context
 import android.os.Handler
 import android.os.Looper
-import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.CenterAlignedTopAppBar
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilledIconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -28,11 +47,20 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.nabdcoder.R
 import com.example.nabdcoder.agent.AgentModelGateway
@@ -47,16 +75,21 @@ import com.example.nabdcoder.log.OperationHistory
 import com.example.nabdcoder.log.OperationKind
 import com.example.nabdcoder.log.SharedPreferencesOperationHistoryStorage
 import com.example.nabdcoder.limits.UsageLimits
+import com.example.nabdcoder.navigation.AppRoute
 import com.example.nabdcoder.providers.ChatCancellation
 import com.example.nabdcoder.providers.ChatRequestMessage
 import com.example.nabdcoder.providers.ProviderConfig
 import com.example.nabdcoder.providers.ProviderManager
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun AgentSessionContent(
     target: AgentSessionTarget?,
+    taskPrompt: String,
+    onTaskPromptChange: (String) -> Unit,
     onChooseRepository: () -> Unit,
     onChooseProvider: () -> Unit,
+    onNavigate: (String) -> Unit,
     onOpenReview: (List<ProposedEdit>) -> Unit = {},
 ) {
     val context = LocalContext.current
@@ -104,10 +137,10 @@ fun AgentSessionContent(
         mutableStateListOf<String>()
     }
     val mainHandler = remember { Handler(Looper.getMainLooper()) }
-    var prompt by remember { mutableStateOf("") }
     var isBusy by remember { mutableStateOf(false) }
     var errorMessage by remember { mutableStateOf<String?>(null) }
     var providerMenuExpanded by remember { mutableStateOf(false) }
+    var navigationMenuExpanded by remember { mutableStateOf(false) }
     var activeCancellation by remember { mutableStateOf<ChatCancellation?>(null) }
 
     LaunchedEffect(providers.size) {
@@ -117,274 +150,499 @@ fun AgentSessionContent(
         onDispose { activeCancellation?.cancel() }
     }
 
-    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        Text(stringResource(R.string.session_intro), style = MaterialTheme.typography.bodyLarge)
-        Text(stringResource(R.string.session_privacy_note), style = MaterialTheme.typography.bodySmall)
+    fun refreshProvidersAndOpenMenu() {
+        providers.clear()
+        providers.addAll(providerManager.providers())
+        if (providers.none { it.id == selectedProviderId }) {
+            selectedProviderId = providers.firstOrNull { !it.selectedModel.isNullOrBlank() }?.id
+        }
+        if (providers.none { !it.selectedModel.isNullOrBlank() }) {
+            onChooseProvider()
+        } else {
+            providerMenuExpanded = true
+        }
+    }
 
+    fun sendTask() {
+        val task = taskPrompt.trim()
+        if (task.isBlank() || isBusy || selectedProvider == null) return
         if (target == null) {
-            Card(modifier = Modifier.fillMaxWidth()) {
-                Column(
-                    modifier = Modifier.padding(16.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    Text(stringResource(R.string.session_no_target), style = MaterialTheme.typography.bodyMedium)
-                    Button(onClick = onChooseRepository, modifier = Modifier.fillMaxWidth()) {
-                        Text(stringResource(R.string.session_choose_repository))
-                    }
-                }
-            }
-        } else {
-            Card(modifier = Modifier.fillMaxWidth()) {
-                Column(
-                    modifier = Modifier.padding(16.dp),
-                    verticalArrangement = Arrangement.spacedBy(4.dp),
-                ) {
-                    Text(stringResource(R.string.session_target_label), style = MaterialTheme.typography.titleSmall)
-                    Text(target.repository.fullName, style = MaterialTheme.typography.bodyLarge)
-                    Text(stringResource(R.string.session_branch_label, target.branch), style = MaterialTheme.typography.bodyMedium)
-                    Text(stringResource(R.string.session_read_only_note), style = MaterialTheme.typography.bodySmall)
-                }
-            }
+            onChooseRepository()
+            return
         }
-
-        if (usableProviders.isEmpty()) {
-            Card(modifier = Modifier.fillMaxWidth()) {
-                Column(
-                    modifier = Modifier.padding(16.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    Text(stringResource(R.string.session_no_provider), color = MaterialTheme.colorScheme.error)
-                    Button(onClick = onChooseProvider, modifier = Modifier.fillMaxWidth()) {
-                        Text(stringResource(R.string.session_open_setup))
-                    }
-                    TextButton(
-                        onClick = {
-                            providers.clear()
-                            providers.addAll(providerManager.providers())
-                            selectedProviderId = providers.firstOrNull { !it.selectedModel.isNullOrBlank() }?.id
-                        },
-                    ) {
-                        Text(stringResource(R.string.session_refresh_providers))
-                    }
-                }
-            }
-        } else {
-            Text(stringResource(R.string.session_provider_label), style = MaterialTheme.typography.titleSmall)
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedButton(onClick = { providerMenuExpanded = true }, enabled = !isBusy) {
-                    Text(selectedProvider?.let { "${it.name} · ${it.selectedModel}" }
-                        ?: stringResource(R.string.session_choose_provider))
-                }
-                TextButton(
-                    onClick = {
-                        providers.clear()
-                        providers.addAll(providerManager.providers())
-                        if (providers.none { it.id == selectedProviderId }) {
-                            selectedProviderId = providers.firstOrNull { !it.selectedModel.isNullOrBlank() }?.id
-                        }
-                    },
-                    enabled = !isBusy,
-                ) {
-                    Text(stringResource(R.string.session_refresh_providers))
-                }
-            }
-            DropdownMenu(
-                expanded = providerMenuExpanded,
-                onDismissRequest = { providerMenuExpanded = false },
-            ) {
-                usableProviders.forEach { provider ->
-                    DropdownMenuItem(
-                        text = { Text("${provider.name} · ${provider.selectedModel}") },
-                        onClick = {
-                            selectedProviderId = provider.id
-                            providerMenuExpanded = false
-                        },
-                    )
-                }
-            }
-        }
-
-        OutlinedTextField(
-            value = prompt,
-            onValueChange = { prompt = it; errorMessage = null },
-            label = { Text(stringResource(R.string.session_task_label)) },
-            placeholder = { Text(stringResource(R.string.session_task_hint)) },
-            modifier = Modifier.fillMaxWidth(),
-            minLines = 3,
-            maxLines = 8,
-            enabled = !isBusy,
-        )
-        Text(
-            stringResource(
-                R.string.session_context_limits,
-                UsageLimits.MAX_TASK_CHARS,
-                UsageLimits.MAX_TOOL_CALLS_PER_TURN,
-                UsageLimits.MAX_MODEL_ROUNDS_PER_TURN,
-                UsageLimits.MAX_FILE_CHARS_SENT_TO_MODEL,
-                UsageLimits.MAX_PROPOSED_FILE_CHARS,
-            ),
-            style = MaterialTheme.typography.bodySmall,
-        )
-        errorMessage?.let { Text(it, color = MaterialTheme.colorScheme.error) }
-
-        if (isBusy) {
-            Button(
-                onClick = { activeCancellation?.cancel() },
-                modifier = Modifier.fillMaxWidth(),
-            ) {
-                Text(stringResource(R.string.session_stop_button))
-            }
-        } else {
-            Button(
-                onClick = {
-                    target ?: return@Button
-                    val activeRunner = runner ?: return@Button
-                    val provider = selectedProvider ?: return@Button
-                    val task = prompt.trim()
-                    if (task.isBlank()) return@Button
-                    history.record(OperationKind.SESSION_STARTED)
-                    prompt = ""
-                    errorMessage = null
-                    activity.clear()
-                    messages.add(ChatUiMessage("user", task))
-                    val assistantIndex = messages.size
-                    messages.add(ChatUiMessage("assistant", ""))
-                    val cancellation = ChatCancellation()
-                    activeCancellation = cancellation
-                    isBusy = true
-                    Thread {
-                        activeRunner.runTurn(
-                            providerId = provider.id,
-                            conversation = conversation,
-                            task = task,
-                            cancellation = cancellation,
-                        ) { event ->
-                            mainHandler.post {
-                                when (event) {
-                                    is AgentSessionEvent.Status -> addActivity(activity, event.message)
-                                    is AgentSessionEvent.ContentDelta -> {
-                                        if (assistantIndex in messages.indices) {
-                                            messages[assistantIndex] = messages[assistantIndex].copy(
-                                                text = messages[assistantIndex].text + event.text,
-                                            )
-                                        }
-                                    }
-                                    is AgentSessionEvent.ProposalReady -> {
-                                        history.record(OperationKind.EDIT_PROPOSED)
-                                        proposals.removeAll { it.path == event.proposal.path }
-                                        proposals.add(event.proposal)
-                                    }
-                                    AgentSessionEvent.ToolFailed -> {
-                                        history.record(OperationKind.TOOL_FAILED)
-                                        errorMessage = resources.getString(R.string.session_error_tool)
-                                        addActivity(activity, resources.getString(R.string.session_error_tool))
-                                    }
-                                    AgentSessionEvent.Completed -> {
-                                        history.record(OperationKind.SESSION_COMPLETED)
-                                        isBusy = false
-                                        activeCancellation = null
-                                        if (assistantIndex in messages.indices && messages[assistantIndex].text.isBlank()) {
-                                            messages[assistantIndex] = messages[assistantIndex].copy(
-                                                text = resources.getString(R.string.session_empty_answer),
-                                            )
-                                        }
-                                        addActivity(activity, resources.getString(R.string.session_completed))
-                                    }
-                                    AgentSessionEvent.Cancelled -> {
-                                        history.record(OperationKind.SESSION_CANCELLED)
-                                        isBusy = false
-                                        activeCancellation = null
-                                        if (assistantIndex in messages.indices && messages[assistantIndex].text.isBlank()) {
-                                            messages[assistantIndex] = messages[assistantIndex].copy(
-                                                text = resources.getString(R.string.session_cancelled),
-                                            )
-                                        }
-                                    }
-                                    is AgentSessionEvent.Failed -> {
-                                        history.record(OperationKind.SESSION_FAILED)
-                                        isBusy = false
-                                        activeCancellation = null
-                                        val message = failureMessage(context, event.kind, event.httpStatus)
-                                        errorMessage = message
-                                        if (assistantIndex in messages.indices && messages[assistantIndex].text.isBlank()) {
-                                            messages[assistantIndex] = messages[assistantIndex].copy(text = message)
-                                        }
-                                    }
-                                }
+        val activeRunner = runner ?: return
+        history.record(OperationKind.SESSION_STARTED)
+        onTaskPromptChange("")
+        errorMessage = null
+        activity.clear()
+        messages.add(ChatUiMessage("user", task))
+        val assistantIndex = messages.size
+        messages.add(ChatUiMessage("assistant", ""))
+        val cancellation = ChatCancellation()
+        activeCancellation = cancellation
+        isBusy = true
+        Thread {
+            activeRunner.runTurn(
+                providerId = selectedProvider.id,
+                conversation = conversation,
+                task = task,
+                cancellation = cancellation,
+            ) { event ->
+                mainHandler.post {
+                    when (event) {
+                        is AgentSessionEvent.Status -> addActivity(activity, event.message)
+                        is AgentSessionEvent.ContentDelta -> {
+                            if (assistantIndex in messages.indices) {
+                                messages[assistantIndex] = messages[assistantIndex].copy(
+                                    text = messages[assistantIndex].text + event.text,
+                                )
                             }
                         }
-                    }.apply { isDaemon = true }.start()
+                        is AgentSessionEvent.ProposalReady -> {
+                            history.record(OperationKind.EDIT_PROPOSED)
+                            proposals.removeAll { it.path == event.proposal.path }
+                            proposals.add(event.proposal)
+                        }
+                        AgentSessionEvent.ToolFailed -> {
+                            history.record(OperationKind.TOOL_FAILED)
+                            errorMessage = resources.getString(R.string.session_error_tool)
+                            addActivity(activity, resources.getString(R.string.session_error_tool))
+                        }
+                        AgentSessionEvent.Completed -> {
+                            history.record(OperationKind.SESSION_COMPLETED)
+                            isBusy = false
+                            activeCancellation = null
+                            if (assistantIndex in messages.indices && messages[assistantIndex].text.isBlank()) {
+                                messages[assistantIndex] = messages[assistantIndex].copy(
+                                    text = resources.getString(R.string.session_empty_answer),
+                                )
+                            }
+                            addActivity(activity, resources.getString(R.string.session_completed))
+                        }
+                        AgentSessionEvent.Cancelled -> {
+                            history.record(OperationKind.SESSION_CANCELLED)
+                            isBusy = false
+                            activeCancellation = null
+                            if (assistantIndex in messages.indices && messages[assistantIndex].text.isBlank()) {
+                                messages[assistantIndex] = messages[assistantIndex].copy(
+                                    text = resources.getString(R.string.session_cancelled),
+                                )
+                            }
+                        }
+                        is AgentSessionEvent.Failed -> {
+                            history.record(OperationKind.SESSION_FAILED)
+                            isBusy = false
+                            activeCancellation = null
+                            val message = failureMessage(context, event.kind, event.httpStatus)
+                            errorMessage = message
+                            if (assistantIndex in messages.indices && messages[assistantIndex].text.isBlank()) {
+                                messages[assistantIndex] = messages[assistantIndex].copy(text = message)
+                            }
+                        }
+                    }
+                }
+            }
+        }.apply { isDaemon = true }.start()
+    }
+
+    Scaffold(
+        containerColor = MaterialTheme.colorScheme.background,
+        topBar = {
+            CenterAlignedTopAppBar(
+                title = {
+                    Text(
+                        text = stringResource(R.string.app_name),
+                        fontWeight = FontWeight.SemiBold,
+                    )
                 },
-                enabled = target != null && selectedProvider != null && prompt.isNotBlank(),
-                modifier = Modifier.fillMaxWidth(),
+                navigationIcon = {
+                    Box {
+                        TextButton(onClick = { navigationMenuExpanded = true }) {
+                            Text(
+                                text = "≡",
+                                style = MaterialTheme.typography.headlineSmall,
+                                color = MaterialTheme.colorScheme.primary,
+                            )
+                        }
+                        DropdownMenu(
+                            expanded = navigationMenuExpanded,
+                            onDismissRequest = { navigationMenuExpanded = false },
+                        ) {
+                            listOf(AppRoute.Setup, AppRoute.Sessions, AppRoute.Review, AppRoute.Settings).forEach { route ->
+                                DropdownMenuItem(
+                                    text = { Text(stringResource(route.navigationLabelResId)) },
+                                    onClick = {
+                                        navigationMenuExpanded = false
+                                        onNavigate(route.path)
+                                    },
+                                )
+                            }
+                        }
+                    }
+                },
+            )
+        },
+        bottomBar = {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .imePadding()
+                    .navigationBarsPadding()
+                    .background(MaterialTheme.colorScheme.background)
+                    .padding(horizontal = 16.dp, vertical = 8.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                Text(stringResource(R.string.session_send_button))
-            }
-        }
-
-        if (activity.isNotEmpty()) {
-            Card(modifier = Modifier.fillMaxWidth()) {
-                Column(
-                    modifier = Modifier.padding(12.dp),
-                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Text(stringResource(R.string.session_activity_title), style = MaterialTheme.typography.titleSmall)
-                    activity.forEach { Text(it, style = MaterialTheme.typography.bodySmall) }
-                }
-            }
-        }
-
-        messages.forEach { message ->
-            Card(modifier = Modifier.fillMaxWidth()) {
-                Column(
-                    modifier = Modifier.padding(12.dp),
-                    verticalArrangement = Arrangement.spacedBy(6.dp),
-                ) {
-                    Text(
-                        stringResource(if (message.role == "user") R.string.session_user_label else R.string.session_assistant_label),
-                        style = MaterialTheme.typography.titleSmall,
-                    )
-                    SelectionContainer {
+                    OutlinedButton(
+                        onClick = onChooseRepository,
+                        modifier = Modifier.weight(1.2f),
+                    ) {
                         Text(
-                            message.text.ifEmpty { stringResource(R.string.session_streaming) },
-                            modifier = Modifier.horizontalScroll(rememberScrollState()),
+                            text = target?.let {
+                                stringResource(R.string.home_target_chip, it.repository.fullName, it.branch)
+                            } ?: stringResource(R.string.home_choose_repository),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            style = MaterialTheme.typography.labelMedium,
                         )
                     }
-                }
-            }
-        }
-
-        proposals.forEach { proposal ->
-            Card(modifier = Modifier.fillMaxWidth()) {
-                Column(
-                    modifier = Modifier.padding(12.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    Text(
-                        stringResource(
-                            if (proposal.isNewFile) R.string.session_new_file_diff_title else R.string.session_diff_title,
-                            proposal.path,
-                        ),
-                        style = MaterialTheme.typography.titleSmall,
-                    )
-                    Text(stringResource(R.string.session_diff_not_applied), color = MaterialTheme.colorScheme.primary)
-                    SelectionContainer {
-                        Text(
-                            text = proposal.diff,
-                            fontFamily = FontFamily.Monospace,
-                            modifier = Modifier.horizontalScroll(rememberScrollState()),
-                        )
+                    Box(modifier = Modifier.weight(0.8f)) {
+                        OutlinedButton(
+                            onClick = ::refreshProvidersAndOpenMenu,
+                            modifier = Modifier.fillMaxWidth(),
+                        ) {
+                            Text(
+                                text = selectedProvider?.let { "${it.name} · ${it.selectedModel}" }
+                                    ?: stringResource(R.string.home_provider_setup),
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                style = MaterialTheme.typography.labelMedium,
+                            )
+                        }
+                        DropdownMenu(
+                            expanded = providerMenuExpanded,
+                            onDismissRequest = { providerMenuExpanded = false },
+                        ) {
+                            usableProviders.forEach { provider ->
+                                DropdownMenuItem(
+                                    text = { Text("${provider.name} · ${provider.selectedModel}") },
+                                    onClick = {
+                                        selectedProviderId = provider.id
+                                        providerMenuExpanded = false
+                                    },
+                                )
+                            }
+                            DropdownMenuItem(
+                                text = { Text(stringResource(R.string.home_provider_setup)) },
+                                onClick = {
+                                    providerMenuExpanded = false
+                                    onChooseProvider()
+                                },
+                            )
+                        }
                     }
                 }
+                errorMessage?.let {
+                    Text(
+                        text = it,
+                        color = MaterialTheme.colorScheme.error,
+                        style = MaterialTheme.typography.bodySmall,
+                    )
+                }
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    FilledIconButton(
+                        onClick = {
+                            if (isBusy) activeCancellation?.cancel() else sendTask()
+                        },
+                        enabled = isBusy || (taskPrompt.isNotBlank() && selectedProvider != null),
+                    ) {
+                        Text(
+                            text = if (isBusy) "■" else "↑",
+                            style = MaterialTheme.typography.titleLarge,
+                            color = MaterialTheme.colorScheme.onPrimary,
+                        )
+                    }
+                    OutlinedTextField(
+                        value = taskPrompt,
+                        onValueChange = {
+                            onTaskPromptChange(it)
+                            errorMessage = null
+                        },
+                        placeholder = { Text(stringResource(R.string.home_composer_hint)) },
+                        modifier = Modifier.weight(1f),
+                        minLines = 1,
+                        maxLines = 4,
+                        enabled = !isBusy,
+                        shape = RoundedCornerShape(26.dp),
+                    )
+                }
+            }
+        },
+    ) { innerPadding ->
+        if (messages.isEmpty() && activity.isEmpty() && proposals.isEmpty()) {
+            HomeWelcome(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(innerPadding),
+                hasProvider = selectedProvider != null,
+                onQuickAction = {
+                    onTaskPromptChange(it)
+                    errorMessage = null
+                },
+                onChooseProvider = onChooseProvider,
+            )
+        } else {
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(innerPadding)
+                    .padding(horizontal = 20.dp)
+                    .verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                Text(stringResource(R.string.session_intro), style = MaterialTheme.typography.bodyLarge)
+                Text(stringResource(R.string.session_privacy_note), style = MaterialTheme.typography.bodySmall)
+                target?.let {
+                    Text(
+                        stringResource(R.string.session_read_only_note),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                Text(
+                    stringResource(
+                        R.string.session_context_limits,
+                        UsageLimits.MAX_TASK_CHARS,
+                        UsageLimits.MAX_TOOL_CALLS_PER_TURN,
+                        UsageLimits.MAX_MODEL_ROUNDS_PER_TURN,
+                        UsageLimits.MAX_FILE_CHARS_SENT_TO_MODEL,
+                        UsageLimits.MAX_PROPOSED_FILE_CHARS,
+                    ),
+                    style = MaterialTheme.typography.bodySmall,
+                )
+                if (activity.isNotEmpty()) {
+                    Card(modifier = Modifier.fillMaxWidth()) {
+                        Column(
+                            modifier = Modifier.padding(12.dp),
+                            verticalArrangement = Arrangement.spacedBy(6.dp),
+                        ) {
+                            Text(stringResource(R.string.session_activity_title), style = MaterialTheme.typography.titleSmall)
+                            activity.forEach { Text(it, style = MaterialTheme.typography.bodySmall) }
+                        }
+                    }
+                }
+                messages.forEach { message ->
+                    Card(modifier = Modifier.fillMaxWidth()) {
+                        Column(
+                            modifier = Modifier.padding(12.dp),
+                            verticalArrangement = Arrangement.spacedBy(6.dp),
+                        ) {
+                            Text(
+                                stringResource(if (message.role == "user") R.string.session_user_label else R.string.session_assistant_label),
+                                style = MaterialTheme.typography.titleSmall,
+                            )
+                            SelectionContainer {
+                                Text(
+                                    message.text.ifEmpty { stringResource(R.string.session_streaming) },
+                                    modifier = Modifier.horizontalScroll(rememberScrollState()),
+                                )
+                            }
+                        }
+                    }
+                }
+                proposals.forEach { proposal ->
+                    Card(modifier = Modifier.fillMaxWidth()) {
+                        Column(
+                            modifier = Modifier.padding(12.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            Text(
+                                stringResource(
+                                    if (proposal.isNewFile) R.string.session_new_file_diff_title else R.string.session_diff_title,
+                                    proposal.path,
+                                ),
+                                style = MaterialTheme.typography.titleSmall,
+                            )
+                            Text(stringResource(R.string.session_diff_not_applied), color = MaterialTheme.colorScheme.primary)
+                            SelectionContainer {
+                                Text(
+                                    text = proposal.diff,
+                                    fontFamily = FontFamily.Monospace,
+                                    modifier = Modifier.horizontalScroll(rememberScrollState()),
+                                )
+                            }
+                        }
+                    }
+                }
+                if (proposals.isNotEmpty()) {
+                    Button(
+                        onClick = { onOpenReview(proposals.toList()) },
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Text(stringResource(R.string.session_open_review))
+                    }
+                }
+                Spacer(Modifier.height(12.dp))
             }
         }
-        if (proposals.isNotEmpty()) {
-            Button(
-                onClick = { onOpenReview(proposals.toList()) },
+    }
+}
+
+@Composable
+private fun HomeWelcome(
+    modifier: Modifier = Modifier,
+    hasProvider: Boolean,
+    onQuickAction: (String) -> Unit,
+    onChooseProvider: () -> Unit,
+) {
+    Box(modifier = modifier, contentAlignment = Alignment.Center) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 20.dp, vertical = 24.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            NabdCoderMark()
+            Text(
+                text = stringResource(R.string.home_welcome_title),
+                style = MaterialTheme.typography.headlineMedium,
+                fontWeight = FontWeight.Bold,
+                textAlign = TextAlign.Center,
+            )
+            Text(
+                text = stringResource(R.string.home_welcome_subtitle),
+                style = MaterialTheme.typography.bodyLarge,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                textAlign = TextAlign.Center,
+            )
+            Spacer(Modifier.height(12.dp))
+            Row(
                 modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
             ) {
-                Text(stringResource(R.string.session_open_review))
+                QuickActionCard(
+                    index = "01",
+                    label = stringResource(R.string.home_action_review),
+                    modifier = Modifier.weight(1f),
+                    onClick = { onQuickAction(it) },
+                )
+                QuickActionCard(
+                    index = "02",
+                    label = stringResource(R.string.home_action_explain),
+                    modifier = Modifier.weight(1f),
+                    onClick = { onQuickAction(it) },
+                )
             }
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                QuickActionCard(
+                    index = "03",
+                    label = stringResource(R.string.home_action_search),
+                    modifier = Modifier.weight(1f),
+                    onClick = { onQuickAction(it) },
+                )
+                QuickActionCard(
+                    index = "04",
+                    label = stringResource(R.string.home_action_improve),
+                    modifier = Modifier.weight(1f),
+                    onClick = { onQuickAction(it) },
+                )
+            }
+            if (!hasProvider) {
+                TextButton(onClick = onChooseProvider) {
+                    Text(stringResource(R.string.home_provider_required))
+                }
+            }
+            Text(
+                text = stringResource(R.string.session_privacy_note),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                textAlign = TextAlign.Center,
+                modifier = Modifier.padding(top = 8.dp),
+            )
+        }
+    }
+}
+
+@Composable
+private fun QuickActionCard(
+    index: String,
+    label: String,
+    modifier: Modifier = Modifier,
+    onClick: (String) -> Unit,
+) {
+    Card(
+        onClick = { onClick(label) },
+        modifier = modifier.height(92.dp),
+        shape = RoundedCornerShape(20.dp),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.42f)),
+    ) {
+        Column(
+            modifier = Modifier.fillMaxSize().padding(10.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.Center,
+        ) {
+            Surface(
+                shape = CircleShape,
+                color = MaterialTheme.colorScheme.primary.copy(alpha = 0.13f),
+            ) {
+                Box(modifier = Modifier.size(28.dp), contentAlignment = Alignment.Center) {
+                    Text(index, color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.labelSmall)
+                }
+            }
+            Spacer(Modifier.height(6.dp))
+            Text(
+                text = label,
+                style = MaterialTheme.typography.bodyLarge,
+                color = MaterialTheme.colorScheme.onSurface,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                textAlign = TextAlign.Center,
+            )
+        }
+    }
+}
+
+@Composable
+private fun NabdCoderMark() {
+    Box(
+        modifier = Modifier
+            .size(76.dp)
+            .background(
+                brush = Brush.linearGradient(
+                    listOf(MaterialTheme.colorScheme.primary, MaterialTheme.colorScheme.secondary),
+                ),
+                shape = RoundedCornerShape(24.dp),
+            ),
+        contentAlignment = Alignment.Center,
+    ) {
+        Canvas(modifier = Modifier.size(42.dp)) {
+            val pulse = Path().apply {
+                moveTo(size.width * 0.08f, size.height * 0.56f)
+                lineTo(size.width * 0.30f, size.height * 0.56f)
+                lineTo(size.width * 0.42f, size.height * 0.25f)
+                lineTo(size.width * 0.57f, size.height * 0.78f)
+                lineTo(size.width * 0.71f, size.height * 0.43f)
+                lineTo(size.width * 0.92f, size.height * 0.43f)
+            }
+            drawPath(
+                path = pulse,
+                color = Color.White,
+                style = Stroke(width = size.minDimension * 0.09f, cap = StrokeCap.Round),
+            )
         }
     }
 }

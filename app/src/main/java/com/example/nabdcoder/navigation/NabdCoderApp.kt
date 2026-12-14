@@ -51,6 +51,7 @@ fun NabdCoderApp(
 ) {
     val navController = rememberNavController()
     var sessionTarget by remember { mutableStateOf<AgentSessionTarget?>(null) }
+    var sessionPrompt by remember { mutableStateOf("") }
     var reviewDraft by remember { mutableStateOf<ReviewDraft?>(null) }
 
     NabdCoderTheme {
@@ -59,10 +60,15 @@ fun NabdCoderApp(
                 AppNavigation(
                     navController = navController,
                     sessionTarget = sessionTarget,
+                    sessionPrompt = sessionPrompt,
+                    onSessionPromptChange = { sessionPrompt = it },
                     reviewDraft = reviewDraft,
                     onStartSession = { repository, branch ->
                         sessionTarget = AgentSessionTarget(repository, branch)
-                        navController.navigate(AppRoute.Session.path) { launchSingleTop = true }
+                        navController.navigate(AppRoute.Session.path) {
+                            popUpTo(AppRoute.Session.path) { inclusive = false }
+                            launchSingleTop = true
+                        }
                     },
                     onOpenReview = { proposals ->
                         sessionTarget?.let { target ->
@@ -75,6 +81,7 @@ fun NabdCoderApp(
                             false
                         } else {
                             sessionTarget = null
+                            sessionPrompt = ""
                             reviewDraft = null
                             navController.navigate(AppRoute.Setup.path) {
                                 popUpTo(AppRoute.startDestination) { inclusive = true }
@@ -97,6 +104,8 @@ fun NabdCoderApp(
 private fun AppNavigation(
     navController: NavHostController,
     sessionTarget: AgentSessionTarget?,
+    sessionPrompt: String,
+    onSessionPromptChange: (String) -> Unit,
     reviewDraft: ReviewDraft?,
     onStartSession: (com.example.nabdcoder.github.GitHubRepository, String) -> Unit,
     onOpenReview: (List<ProposedEdit>) -> Unit,
@@ -114,6 +123,8 @@ private fun AppNavigation(
                 DestinationScreen(
                     destination = destination,
                     sessionTarget = sessionTarget,
+                    sessionPrompt = sessionPrompt,
+                    onSessionPromptChange = onSessionPromptChange,
                     reviewDraft = reviewDraft,
                     onNavigate = { targetPath ->
                         navController.navigate(targetPath) { launchSingleTop = true }
@@ -134,6 +145,8 @@ private fun AppNavigation(
 private fun DestinationScreen(
     destination: AppRoute,
     sessionTarget: AgentSessionTarget?,
+    sessionPrompt: String,
+    onSessionPromptChange: (String) -> Unit,
     reviewDraft: ReviewDraft?,
     onNavigate: (String) -> Unit,
     onStartSession: (com.example.nabdcoder.github.GitHubRepository, String) -> Unit,
@@ -142,6 +155,19 @@ private fun DestinationScreen(
     onEnableBiometric: ((String?) -> Unit) -> Unit,
     onDisableBiometric: ((String?) -> Unit) -> Unit,
 ) {
+    if (destination == AppRoute.Session) {
+        AgentSessionContent(
+            target = sessionTarget,
+            taskPrompt = sessionPrompt,
+            onTaskPromptChange = onSessionPromptChange,
+            onChooseRepository = { onNavigate(AppRoute.Repositories.path) },
+            onChooseProvider = { onNavigate(AppRoute.Setup.path) },
+            onNavigate = onNavigate,
+            onOpenReview = onOpenReview,
+        )
+        return
+    }
+
     Scaffold(
         topBar = {
             TopAppBar(
@@ -177,12 +203,7 @@ private fun DestinationScreen(
                         Text(stringResource(if (sessionTarget == null) R.string.sessions_choose_target else R.string.sessions_open_current))
                     }
                 }
-                AppRoute.Session -> AgentSessionContent(
-                    target = sessionTarget,
-                    onChooseRepository = { onNavigate(AppRoute.Repositories.path) },
-                    onChooseProvider = { onNavigate(AppRoute.Setup.path) },
-                    onOpenReview = onOpenReview,
-                )
+                AppRoute.Session -> Unit
                 AppRoute.Review -> ReviewContent(draft = reviewDraft, currentTarget = sessionTarget)
                 AppRoute.Settings -> SettingsContent(
                     onEnableBiometric = onEnableBiometric,

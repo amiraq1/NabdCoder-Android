@@ -47,6 +47,6 @@ enum class AppRoute(
     );
 
     companion object {
-        val startDestination: String = Setup.path
+        val startDestination: String = Session.path
     }
 }

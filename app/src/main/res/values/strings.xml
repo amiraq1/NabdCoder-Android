@@ -250,4 +250,18 @@
     <string name="biometric_unavailable">المصادقة الحيوية غير متاحة الآن؛ تحقق من إعدادات قفل الجهاز.</string>
     <string name="biometric_not_enrolled">سجّل بصمة أو قفل جهاز في إعدادات Android ثم أعد المحاولة.</string>
     <string name="biometric_save_error">تعذّر حفظ إعداد قفل الأسرار؛ لم يتغير وضع القفل.</string>
+
+    <string name="home_welcome_title">نبض كودر</string>
+    <string name="home_welcome_subtitle">مساحة هادئة لفهم مشروعك وتحسينه</string>
+    <string name="home_action_review">مراجعة كود</string>
+    <string name="home_action_explain">شرح ملف</string>
+    <string name="home_action_search">البحث بالمشروع</string>
+    <string name="home_action_improve">اقتراح تحسين</string>
+    <string name="home_composer_hint">اكتب ما تريد إنجازه…</string>
+    <string name="home_choose_repository">اختر المستودع والفرع</string>
+    <string name="home_target_chip">%1$s · %2$s</string>
+    <string name="home_provider_setup">اختيار مزود</string>
+    <string name="home_provider_required">أضف مزودًا وحدد نموذجًا لبدء المحادثة</string>
+    <string name="home_send_content_description">إرسال المهمة</string>
+    <string name="home_stop_content_description">إيقاف الجلسة</string>
 </resources>

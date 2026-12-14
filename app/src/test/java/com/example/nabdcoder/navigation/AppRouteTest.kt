@@ -14,8 +14,8 @@ class AppRouteTest {
     }
 
     @Test
-    fun startDestinationIsADeclaredRouteAndIsSetup() {
+    fun startDestinationIsADeclaredRouteAndIsSessionHome() {
         assertTrue(AppRoute.entries.any { it.path == AppRoute.startDestination })
-        assertEquals(AppRoute.Setup.path, AppRoute.startDestination)
+        assertEquals(AppRoute.Session.path, AppRoute.startDestination)
     }
 }
