@@ -25,6 +25,7 @@ class GitHubApiClientTest {
 
         assertEquals(listOf(GitHubRepository("octo/demo", null, "main", false)), result.repositories)
         assertFalse(result.mayBeTruncated)
+        assertEquals("GET", transport.calls.single().method)
         assertTrue(transport.calls.single().url.startsWith("https://api.github.com/user/repos?"))
         assertEquals(token, transport.calls.single().token)
         assertFalse(transport.calls.single().url.contains(token))
@@ -49,6 +50,7 @@ class GitHubApiClientTest {
         assertFalse(tree.isTruncated)
         assertEquals("مرحبا\n", contents)
         assertTrue(transport.calls[1].url.contains("release%2Fnext"))
+        assertTrue(transport.calls.all { it.method == "GET" })
         assertFalse(transport.calls.any { it.url.contains(token) })
     }
 
@@ -135,14 +137,14 @@ class GitHubApiClientTest {
         assertTrue(transport.calls.all { it.url.startsWith("https://api.github.com/") })
     }
 
-    private data class RecordedCall(val url: String, val token: String)
+    private data class RecordedCall(val method: String, val url: String, val token: String, val body: String?)
 
     private class FakeTransport(vararg responses: GitHubHttpResponse) : GitHubHttpTransport {
         private val responses = ArrayDeque(responses.toList())
         val calls = mutableListOf<RecordedCall>()
 
-        override fun get(url: String, token: String): GitHubHttpResponse {
-            calls += RecordedCall(url, token)
+        override fun execute(method: String, url: String, token: String, body: String?): GitHubHttpResponse {
+            calls += RecordedCall(method, url, token, body)
             return responses.removeFirst()
         }
     }

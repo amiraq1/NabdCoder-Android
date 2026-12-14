@@ -99,6 +99,8 @@ class AgentSessionRunnerTest {
                                 isNewFile = false,
                             ),
                             isNewFile = false,
+                            originalContent = "fun main() {}\n",
+                            proposedContent = "fun main() { check(true) }\n",
                         ),
                     )
                     "{\"applied\":false}"

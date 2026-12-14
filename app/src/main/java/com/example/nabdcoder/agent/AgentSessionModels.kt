@@ -12,6 +12,8 @@ data class ProposedEdit(
     val path: String,
     val diff: String,
     val isNewFile: Boolean,
+    val originalContent: String,
+    val proposedContent: String,
 )
 
 sealed interface AgentSessionEvent {

@@ -159,7 +159,13 @@ internal class GitHubAgentToolExecutor(
         }
         val diff = UnifiedDiff.create(path, original, content, isNewFile)
         if (diff.isEmpty()) return JSONObject().put("status", "no_changes").put("path", path).toString()
-        val proposal = ProposedEdit(path = path, diff = diff, isNewFile = isNewFile)
+        val proposal = ProposedEdit(
+            path = path,
+            diff = diff,
+            isNewFile = isNewFile,
+            originalContent = original,
+            proposedContent = content,
+        )
         onProposal(proposal)
         return JSONObject()
             .put("status", "proposal_ready")
@@ -202,6 +208,7 @@ internal class GitHubAgentToolExecutor(
         GitHubApiException.Kind.INVALID_RESPONSE -> "GitHub returned an unsupported response."
         GitHubApiException.Kind.TOO_LARGE -> "The requested GitHub response exceeds the app limit."
         GitHubApiException.Kind.INVALID_ARGUMENT -> "The GitHub read request has an invalid path or query."
+        GitHubApiException.Kind.CONFLICT -> "The reviewed file no longer matches the selected branch."
         GitHubApiException.Kind.HTTP_ERROR -> "GitHub returned HTTP ${failure.httpStatus ?: 0}."
     }
 

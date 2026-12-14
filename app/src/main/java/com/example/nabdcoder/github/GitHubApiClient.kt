@@ -39,11 +39,14 @@ data class GitHubCodeSearchPage(
 
 data class GitHubRepositoryListing(val repositories: List<GitHubRepository>, val mayBeTruncated: Boolean)
 data class GitHubTree(val entries: List<GitHubTreeEntry>, val isTruncated: Boolean)
+data class GitHubFileChange(val path: String, val content: String, val expectedOriginalContent: String?)
+data class GitHubPublishResult(val branchName: String, val commitSha: String, val pullRequestUrl: String?)
 
 /** Errors intentionally contain no server response body or credential-derived text. */
 class GitHubApiException(
     val kind: Kind,
     val httpStatus: Int? = null,
+    val partialWriteBranch: String? = null,
 ) : Exception() {
     enum class Kind {
         TOKEN_REQUIRED,
@@ -55,26 +58,27 @@ class GitHubApiException(
         INVALID_RESPONSE,
         TOO_LARGE,
         INVALID_ARGUMENT,
+        CONFLICT,
         HTTP_ERROR,
     }
 }
 
-/** The transport surface intentionally exposes GET only; this phase has no write operation. */
+/** The transport is pinned to api.github.com; callers choose only fixed REST methods and paths. */
 internal interface GitHubHttpTransport {
-    fun get(url: String, token: String): GitHubHttpResponse
+    fun execute(method: String, url: String, token: String, body: String?): GitHubHttpResponse
 }
 
 internal data class GitHubHttpResponse(val statusCode: Int, val body: String)
 
 private class UrlConnectionGitHubHttpTransport : GitHubHttpTransport {
-    override fun get(url: String, token: String): GitHubHttpResponse {
+    override fun execute(method: String, url: String, token: String, body: String?): GitHubHttpResponse {
         val connection = try {
             URL(url).openConnection() as HttpURLConnection
         } catch (_: Exception) {
             throw GitHubApiException(GitHubApiException.Kind.NETWORK)
         }
         try {
-            connection.requestMethod = "GET"
+            connection.requestMethod = method
             connection.connectTimeout = CONNECT_TIMEOUT_MS
             connection.readTimeout = READ_TIMEOUT_MS
             connection.instanceFollowRedirects = false
@@ -82,6 +86,11 @@ private class UrlConnectionGitHubHttpTransport : GitHubHttpTransport {
             connection.setRequestProperty("X-GitHub-Api-Version", API_VERSION)
             connection.setRequestProperty("User-Agent", "NabdCoder-Android")
             connection.setRequestProperty("Authorization", "Bearer $token")
+            if (body != null) {
+                connection.setRequestProperty("Content-Type", "application/vnd.github+json; charset=utf-8")
+                connection.doOutput = true
+                connection.outputStream.use { it.write(body.toByteArray(StandardCharsets.UTF_8)) }
+            }
             val status = connection.responseCode
             if (status !in 200..299) {
                 throw GitHubApiException(httpStatusKind(status), status)
@@ -124,7 +133,7 @@ private class UrlConnectionGitHubHttpTransport : GitHubHttpTransport {
     }
 }
 
-/** Minimal GitHub REST client. Every endpoint is fixed to api.github.com and uses GET. */
+/** GitHub REST client pinned to api.github.com with a small, fixed read-and-publish endpoint set. */
 class GitHubApiClient internal constructor(
     private val transport: GitHubHttpTransport = UrlConnectionGitHubHttpTransport(),
 ) {
@@ -258,9 +267,134 @@ class GitHubApiClient internal constructor(
         return GitHubCodeSearchPage(results, totalCount, isIncomplete)
     }
 
+    /** Called only by the explicit review-confirmation flow; never updates the selected base branch. */
+    internal fun publishChanges(
+        repository: GitHubRepository,
+        baseBranch: String,
+        newBranch: String,
+        commitMessage: String,
+        changes: List<GitHubFileChange>,
+        openPullRequest: Boolean,
+        token: String,
+    ): GitHubPublishResult {
+        requireToken(token)
+        val (owner, name) = repositoryParts(repository.fullName)
+        validateBranchName(baseBranch)
+        validateBranchName(newBranch)
+        if (baseBranch == newBranch || commitMessage.isBlank() || commitMessage.length > MAX_COMMIT_MESSAGE_CHARS ||
+            commitMessage.any(Char::isISOControl) || changes.isEmpty() || changes.size > MAX_PUBLISHED_FILES
+        ) {
+            throw GitHubApiException(GitHubApiException.Kind.INVALID_ARGUMENT)
+        }
+        val paths = mutableSetOf<String>()
+        changes.forEach { change ->
+            validateFilePath(change.path)
+            if (!paths.add(change.path) || change.content.isEmpty() || change.content.length > MAX_TEXT_FILE_CHARS ||
+                change.content.any { it == '\u0000' }
+            ) {
+                throw GitHubApiException(GitHubApiException.Kind.INVALID_ARGUMENT)
+            }
+        }
+
+        val repositoryPath = "$API_ROOT/repos/${pathSegment(owner)}/${pathSegment(name)}"
+        val encodedBaseRef = pathSegments("heads/$baseBranch")
+        val baseRef = readRefSha(repositoryPath, encodedBaseRef, token)
+        changes.forEach { change ->
+            val currentContent = try {
+                readTextFile(repository, baseRef, change.path, token)
+            } catch (failure: GitHubApiException) {
+                if (failure.kind == GitHubApiException.Kind.NOT_FOUND) null else throw failure
+            }
+            val stillMatches = if (change.expectedOriginalContent == null) {
+                currentContent == null
+            } else {
+                currentContent == change.expectedOriginalContent
+            }
+            if (!stillMatches) throw GitHubApiException(GitHubApiException.Kind.CONFLICT)
+        }
+        val baseCommit = request("$repositoryPath/git/commits/${pathSegment(baseRef)}", token)
+            .asObjectOrInvalid()
+        val baseTree = baseCommit.getValue("tree").asObjectOrInvalid().requiredString("sha")
+        requireGitSha(baseTree)
+        val treeSnapshot = request(
+            "$repositoryPath/git/trees/${pathSegment(baseTree)}?recursive=1",
+            token,
+        ).asObjectOrInvalid()
+        if (treeSnapshot["truncated"].booleanOrInvalid()) {
+            throw GitHubApiException(GitHubApiException.Kind.TOO_LARGE)
+        }
+        val modesByPath = treeSnapshot["tree"].asArrayOrInvalid().mapNotNull { value ->
+            val entry = value.asObjectOrInvalid()
+            val path = entry.requiredString("path")
+            if (entry.requiredString("type") == "blob") path to entry.requiredString("mode") else null
+        }.toMap()
+        val changesWithModes = changes.map { change ->
+            val mode = if (change.expectedOriginalContent == null) {
+                if (modesByPath.containsKey(change.path)) throw GitHubApiException(GitHubApiException.Kind.CONFLICT)
+                "100644"
+            } else {
+                when (val existingMode = modesByPath[change.path]) {
+                    "100644", "100755" -> existingMode
+                    null -> throw GitHubApiException(GitHubApiException.Kind.CONFLICT)
+                    else -> throw GitHubApiException(GitHubApiException.Kind.INVALID_ARGUMENT)
+                }
+            }
+            change to mode
+        }
+        if (readRefSha(repositoryPath, encodedBaseRef, token) != baseRef) {
+            throw GitHubApiException(GitHubApiException.Kind.CONFLICT)
+        }
+
+        val treeBody = buildString {
+            append("{\"base_tree\":").append(jsonString(baseTree)).append(",\"tree\":[")
+            changesWithModes.forEachIndexed { index, (change, mode) ->
+                if (index > 0) append(',')
+                append("{\"path\":").append(jsonString(change.path))
+                    .append(",\"mode\":").append(jsonString(mode)).append(",\"type\":\"blob\",\"content\":")
+                    .append(jsonString(change.content)).append('}')
+            }
+            append("]}")
+        }
+        val newTree = request("POST", "$repositoryPath/git/trees", token, treeBody)
+            .asObjectOrInvalid().requiredString("sha")
+        requireGitSha(newTree)
+        val commitBody = "{\"message\":${jsonString(commitMessage)},\"tree\":${jsonString(newTree)}," +
+            "\"parents\":[${jsonString(baseRef)}]}"
+        val newCommit = request("POST", "$repositoryPath/git/commits", token, commitBody)
+            .asObjectOrInvalid().requiredString("sha")
+        requireGitSha(newCommit)
+        if (readRefSha(repositoryPath, encodedBaseRef, token) != baseRef) {
+            throw GitHubApiException(GitHubApiException.Kind.CONFLICT)
+        }
+        val refBody = "{\"ref\":${jsonString("refs/heads/$newBranch")},\"sha\":${jsonString(newCommit)}}"
+        request("POST", "$repositoryPath/git/refs", token, refBody)
+
+        val pullRequestUrl = if (openPullRequest) {
+            val pullBody = "{\"title\":${jsonString(commitMessage)},\"head\":${jsonString(newBranch)}," +
+                "\"base\":${jsonString(baseBranch)},\"body\":${jsonString("Changes approved in NabdCoder.")}}"
+            try {
+                val url = request("POST", "$repositoryPath/pulls", token, pullBody)
+                    .asObjectOrInvalid().requiredString("html_url")
+                val allowedUrl = Regex("https://github\\.com/${Regex.escape(owner)}/${Regex.escape(name)}/pull/[0-9]+")
+                if (!allowedUrl.matches(url)) throw GitHubApiException(GitHubApiException.Kind.INVALID_RESPONSE)
+                url
+            } catch (failure: GitHubApiException) {
+                throw GitHubApiException(failure.kind, failure.httpStatus, partialWriteBranch = newBranch)
+            }
+        } else {
+            null
+        }
+        return GitHubPublishResult(newBranch, newCommit, pullRequestUrl)
+    }
+
     private fun request(url: String, token: String): JsonValue {
+        return request("GET", url, token, null)
+    }
+
+    private fun request(method: String, url: String, token: String, body: String?): JsonValue {
+        requireToken(token)
         val response = try {
-            transport.get(url, token)
+            transport.execute(method, url, token, body)
         } catch (error: GitHubApiException) {
             throw error
         } catch (_: Exception) {
@@ -274,6 +408,13 @@ class GitHubApiClient internal constructor(
         } catch (_: Exception) {
             throw GitHubApiException(GitHubApiException.Kind.INVALID_RESPONSE)
         }
+    }
+
+    private fun readRefSha(repositoryPath: String, encodedRef: String, token: String): String {
+        val sha = request("$repositoryPath/git/ref/$encodedRef", token)
+            .asObjectOrInvalid().getValue("object").asObjectOrInvalid().requiredString("sha")
+        requireGitSha(sha)
+        return sha
     }
 
     private fun requireToken(token: String) {
@@ -292,6 +433,7 @@ class GitHubApiClient internal constructor(
 
     private fun validateFilePath(path: String) {
         if (path.isBlank() || path.length > MAX_PATH_LENGTH || path.startsWith('/') || path.contains('\\') ||
+            path.any(Char::isISOControl) ||
             path.split('/').any { it.isEmpty() || it == "." || it == ".." }
         ) {
             throw GitHubApiException(GitHubApiException.Kind.INVALID_ARGUMENT)
@@ -335,7 +477,41 @@ class GitHubApiClient internal constructor(
     }
 
     private fun pathSegment(value: String): String = URLEncoder.encode(value, "UTF-8").replace("+", "%20")
+    private fun pathSegments(value: String): String = value.split('/').joinToString("/") { pathSegment(it) }
     private fun queryComponent(value: String): String = URLEncoder.encode(value, "UTF-8")
+
+    private fun validateBranchName(branch: String) {
+        if (branch.isBlank() || branch.length > MAX_BRANCH_LENGTH || branch.startsWith('/') || branch.endsWith('/') ||
+            branch.startsWith('.') || branch.endsWith('.') || branch.contains("..") || branch.contains("@{") ||
+            branch.any { it.code < 0x20 || it.code == 0x7f } || branch.split('/').any { segment ->
+                segment.isEmpty() || segment.startsWith('.') || segment.endsWith('.') || segment.endsWith(".lock") ||
+                    segment == "@" || segment.any { it in INVALID_REF_CHARS }
+            }
+        ) {
+            throw GitHubApiException(GitHubApiException.Kind.INVALID_ARGUMENT)
+        }
+    }
+
+    private fun requireGitSha(value: String) {
+        if (!GIT_SHA.matches(value)) throw GitHubApiException(GitHubApiException.Kind.INVALID_RESPONSE)
+    }
+
+    private fun jsonString(value: String): String = buildString {
+        append('"')
+        value.forEach { char ->
+            when (char) {
+                '"' -> append("\\\"")
+                '\\' -> append("\\\\")
+                '\b' -> append("\\b")
+                '\u000c' -> append("\\f")
+                '\n' -> append("\\n")
+                '\r' -> append("\\r")
+                '\t' -> append("\\t")
+                else -> if (char.code < 0x20) append("\\u%04x".format(char.code)) else append(char)
+            }
+        }
+        append('"')
+    }
 
     private companion object {
         const val API_ROOT = "https://api.github.com"
@@ -344,8 +520,14 @@ class GitHubApiClient internal constructor(
         const val MAX_TOKEN_LENGTH = 500
         const val MAX_QUERY_LENGTH = 128
         const val MAX_PATH_LENGTH = 1_000
+        const val MAX_TEXT_FILE_CHARS = 60_000
+        const val MAX_PUBLISHED_FILES = 20
+        const val MAX_BRANCH_LENGTH = 200
+        const val MAX_COMMIT_MESSAGE_CHARS = 200
         const val MAX_TEXT_FILE_BYTES = 1_000_000
         val OWNER_OR_REPO = Regex("[A-Za-z0-9_.-]{1,100}")
+        val GIT_SHA = Regex("[A-Fa-f0-9]{40,64}")
+        val INVALID_REF_CHARS = setOf('~', '^', ':', '?', '*', '[', '\\')
     }
 }
 

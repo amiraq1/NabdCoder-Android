@@ -60,6 +60,24 @@ class GitHubConnectionManager(
         api.searchCode(repository, query, it)
     }
 
+    internal fun publishApprovedChanges(
+        repository: GitHubRepository,
+        baseBranch: String,
+        newBranch: String,
+        commitMessage: String,
+        changes: List<GitHubFileChange>,
+        openPullRequest: Boolean,
+        writeToken: String,
+    ): GitHubPublishResult = api.publishChanges(
+        repository = repository,
+        baseBranch = baseBranch,
+        newBranch = newBranch,
+        commitMessage = commitMessage,
+        changes = changes,
+        openPullRequest = openPullRequest,
+        token = writeToken,
+    )
+
     private fun <T> withToken(action: (String) -> T): T {
         val token = try {
             secrets.getSecret(TOKEN_ID)
