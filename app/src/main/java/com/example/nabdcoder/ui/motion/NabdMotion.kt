@@ -18,7 +18,9 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.MotionDurationScale
 import androidx.compose.ui.Modifier
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
 
 /** Shared, restrained transitions for NabdCoder's Arabic-first UI. */
@@ -54,10 +56,16 @@ fun MotionSection(
     delayMillis: Int = 0,
     content: @Composable AnimatedVisibilityScope.() -> Unit,
 ) {
-    val delay = delayMillis.coerceIn(0, 120)
+    val cascadeDelayMillis = delayMillis.coerceIn(0, 120)
     val visibility = remember { MutableTransitionState(false) }
-    LaunchedEffect(visible, delay) {
-        if (visible && delay > 0) delay(delay.toLong())
+    LaunchedEffect(visible, cascadeDelayMillis) {
+        val systemScale = currentCoroutineContext()[MotionDurationScale]
+            ?.scaleFactor
+            ?.takeIf { it.isFinite() }
+            ?.coerceAtLeast(0f)
+            ?: 1f
+        val scaledDelayMillis = (cascadeDelayMillis * systemScale).toLong()
+        if (visible && scaledDelayMillis > 0L) delay(scaledDelayMillis)
         visibility.targetState = visible
     }
     AnimatedVisibility(

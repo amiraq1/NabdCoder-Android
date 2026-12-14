@@ -465,51 +465,55 @@ fun AgentSessionContent(
                         }
                     }
                 }
-                messages.forEachIndexed { index, message ->
-                    key("message-$index") {
-                        MotionSection(visible = true, delayMillis = index.coerceAtMost(3) * 24) {
-                            Card(modifier = Modifier.fillMaxWidth()) {
-                                Column(
-                                    modifier = Modifier.padding(12.dp),
-                                    verticalArrangement = Arrangement.spacedBy(6.dp),
-                                ) {
-                                    Text(
-                                        stringResource(if (message.role == "user") R.string.session_user_label else R.string.session_assistant_label),
-                                        style = MaterialTheme.typography.titleSmall,
-                                    )
-                                    SelectionContainer {
+                MotionSection(visible = messages.isNotEmpty()) {
+                    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                        messages.forEachIndexed { index, message ->
+                            key("message-$index") {
+                                Card(modifier = Modifier.fillMaxWidth()) {
+                                    Column(
+                                        modifier = Modifier.padding(12.dp),
+                                        verticalArrangement = Arrangement.spacedBy(6.dp),
+                                    ) {
                                         Text(
-                                            message.text.ifEmpty { stringResource(R.string.session_streaming) },
-                                            modifier = Modifier.horizontalScroll(rememberScrollState()),
+                                            stringResource(if (message.role == "user") R.string.session_user_label else R.string.session_assistant_label),
+                                            style = MaterialTheme.typography.titleSmall,
                                         )
+                                        SelectionContainer {
+                                            Text(
+                                                message.text.ifEmpty { stringResource(R.string.session_streaming) },
+                                                modifier = Modifier.horizontalScroll(rememberScrollState()),
+                                            )
+                                        }
                                     }
                                 }
                             }
                         }
                     }
                 }
-                proposals.forEachIndexed { index, proposal ->
-                    key(proposal.path) {
-                        MotionSection(visible = true, delayMillis = index.coerceAtMost(3) * 24) {
-                            Card(modifier = Modifier.fillMaxWidth()) {
-                                Column(
-                                    modifier = Modifier.padding(12.dp),
-                                    verticalArrangement = Arrangement.spacedBy(8.dp),
-                                ) {
-                                    Text(
-                                        stringResource(
-                                            if (proposal.isNewFile) R.string.session_new_file_diff_title else R.string.session_diff_title,
-                                            proposal.path,
-                                        ),
-                                        style = MaterialTheme.typography.titleSmall,
-                                    )
-                                    Text(stringResource(R.string.session_diff_not_applied), color = MaterialTheme.colorScheme.primary)
-                                    SelectionContainer {
+                MotionSection(visible = proposals.isNotEmpty()) {
+                    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                        proposals.forEach { proposal ->
+                            key(proposal.path) {
+                                Card(modifier = Modifier.fillMaxWidth()) {
+                                    Column(
+                                        modifier = Modifier.padding(12.dp),
+                                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                                    ) {
                                         Text(
-                                            text = proposal.diff,
-                                            fontFamily = FontFamily.Monospace,
-                                            modifier = Modifier.horizontalScroll(rememberScrollState()),
+                                            stringResource(
+                                                if (proposal.isNewFile) R.string.session_new_file_diff_title else R.string.session_diff_title,
+                                                proposal.path,
+                                            ),
+                                            style = MaterialTheme.typography.titleSmall,
                                         )
+                                        Text(stringResource(R.string.session_diff_not_applied), color = MaterialTheme.colorScheme.primary)
+                                        SelectionContainer {
+                                            Text(
+                                                text = proposal.diff,
+                                                fontFamily = FontFamily.Monospace,
+                                                modifier = Modifier.horizontalScroll(rememberScrollState()),
+                                            )
+                                        }
                                     }
                                 }
                             }

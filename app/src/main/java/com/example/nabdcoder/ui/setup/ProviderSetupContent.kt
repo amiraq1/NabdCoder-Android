@@ -130,11 +130,11 @@ fun ProviderSetupContent() {
         MotionSection(visible = providers.isEmpty()) {
             Text(stringResource(R.string.provider_empty_list))
         }
-        if (providers.isNotEmpty()) {
-            Text(stringResource(R.string.provider_list_title), style = MaterialTheme.typography.titleMedium)
-            providers.forEachIndexed { index, provider ->
-                key(provider.id) {
-                    MotionSection(visible = true, delayMillis = index.coerceAtMost(4) * 28) {
+        MotionSection(visible = providers.isNotEmpty()) {
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Text(stringResource(R.string.provider_list_title), style = MaterialTheme.typography.titleMedium)
+                providers.forEach { provider ->
+                    key(provider.id) {
                         ProviderCard(
                             provider = provider,
                             outcome = outcomes[provider.id],

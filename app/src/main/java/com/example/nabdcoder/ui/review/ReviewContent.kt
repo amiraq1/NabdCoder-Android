@@ -3,7 +3,6 @@ package com.example.nabdcoder.ui.review
 import android.os.Handler
 import android.os.Looper
 import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
@@ -113,76 +112,74 @@ internal fun ReviewContent(draft: ReviewDraft?, currentTarget: AgentSessionTarge
             Text(stringResource(R.string.review_no_proposals), style = MaterialTheme.typography.bodyMedium)
         }
 
-        proposals.forEachIndexed { index, proposal ->
-            val decision = decisions[proposal.path] ?: FileReviewDecision.PENDING
-            val decisionColor by animateColorAsState(
-                targetValue = when (decision) {
-                    FileReviewDecision.PENDING -> MaterialTheme.colorScheme.onSurfaceVariant
-                    FileReviewDecision.APPROVED -> MaterialTheme.colorScheme.primary
-                    FileReviewDecision.REJECTED -> MaterialTheme.colorScheme.error
-                },
-                label = "review-decision-color",
-            )
-            key(proposal.path) {
-                MotionSection(visible = true, delayMillis = index.coerceAtMost(3) * 24) {
-                    Card(modifier = Modifier.fillMaxWidth()) {
-                        Column(
-                            modifier = Modifier.padding(12.dp),
-                            verticalArrangement = Arrangement.spacedBy(8.dp),
-                        ) {
-                            Text(
-                                stringResource(
-                                    if (proposal.isNewFile) R.string.review_new_file_title else R.string.review_file_title,
-                                    proposal.path,
-                                ),
-                                style = MaterialTheme.typography.titleSmall,
-                            )
-                            AnimatedContent(
-                                targetState = decision,
-                                transitionSpec = {
-                                    fadeIn(animationSpec = tween(110)) togetherWith
-                                        fadeOut(animationSpec = tween(80))
-                                },
-                                label = "review-decision-label",
-                            ) { currentDecision ->
+        MotionSection(visible = proposals.isNotEmpty()) {
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                proposals.forEach { proposal ->
+                    key(proposal.path) {
+                        val decision = decisions[proposal.path] ?: FileReviewDecision.PENDING
+                        Card(modifier = Modifier.fillMaxWidth()) {
+                            Column(
+                                modifier = Modifier.padding(12.dp),
+                                verticalArrangement = Arrangement.spacedBy(8.dp),
+                            ) {
                                 Text(
                                     stringResource(
-                                        when (currentDecision) {
-                                            FileReviewDecision.PENDING -> R.string.review_status_pending
-                                            FileReviewDecision.APPROVED -> R.string.review_status_approved
-                                            FileReviewDecision.REJECTED -> R.string.review_status_rejected
-                                        },
+                                        if (proposal.isNewFile) R.string.review_new_file_title else R.string.review_file_title,
+                                        proposal.path,
                                     ),
-                                    color = decisionColor,
+                                    style = MaterialTheme.typography.titleSmall,
                                 )
-                            }
-                            SelectionContainer {
-                                Text(
-                                    proposal.diff,
-                                    fontFamily = FontFamily.Monospace,
-                                    modifier = Modifier.horizontalScroll(rememberScrollState()),
-                                )
-                            }
-                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                Button(
-                                    onClick = {
-                                        decisions[proposal.path] = FileReviewDecision.APPROVED
-                                        outcome = null
-                                        errorMessage = null
+                                AnimatedContent(
+                                    targetState = decision,
+                                    transitionSpec = {
+                                        fadeIn(animationSpec = tween(110)) togetherWith
+                                            fadeOut(animationSpec = tween(80))
                                     },
-                                    enabled = !isBusy && decision != FileReviewDecision.APPROVED,
-                                ) {
-                                    Text(stringResource(R.string.review_approve_file))
+                                    label = "review-decision-label",
+                                ) { currentDecision ->
+                                    Text(
+                                        stringResource(
+                                            when (currentDecision) {
+                                                FileReviewDecision.PENDING -> R.string.review_status_pending
+                                                FileReviewDecision.APPROVED -> R.string.review_status_approved
+                                                FileReviewDecision.REJECTED -> R.string.review_status_rejected
+                                            },
+                                        ),
+                                        color = when (currentDecision) {
+                                            FileReviewDecision.PENDING -> MaterialTheme.colorScheme.onSurfaceVariant
+                                            FileReviewDecision.APPROVED -> MaterialTheme.colorScheme.primary
+                                            FileReviewDecision.REJECTED -> MaterialTheme.colorScheme.error
+                                        },
+                                    )
                                 }
-                                OutlinedButton(
-                                    onClick = {
-                                        decisions[proposal.path] = FileReviewDecision.REJECTED
-                                        outcome = null
-                                        errorMessage = null
-                                    },
-                                    enabled = !isBusy && decision != FileReviewDecision.REJECTED,
-                                ) {
-                                    Text(stringResource(R.string.review_reject_file))
+                                SelectionContainer {
+                                    Text(
+                                        proposal.diff,
+                                        fontFamily = FontFamily.Monospace,
+                                        modifier = Modifier.horizontalScroll(rememberScrollState()),
+                                    )
+                                }
+                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    Button(
+                                        onClick = {
+                                            decisions[proposal.path] = FileReviewDecision.APPROVED
+                                            outcome = null
+                                            errorMessage = null
+                                        },
+                                        enabled = !isBusy && decision != FileReviewDecision.APPROVED,
+                                    ) {
+                                        Text(stringResource(R.string.review_approve_file))
+                                    }
+                                    OutlinedButton(
+                                        onClick = {
+                                            decisions[proposal.path] = FileReviewDecision.REJECTED
+                                            outcome = null
+                                            errorMessage = null
+                                        },
+                                        enabled = !isBusy && decision != FileReviewDecision.REJECTED,
+                                    ) {
+                                        Text(stringResource(R.string.review_reject_file))
+                                    }
                                 }
                             }
                         }
