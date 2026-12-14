@@ -28,6 +28,7 @@ import com.example.nabdcoder.log.OperationHistory
 import com.example.nabdcoder.log.OperationKind
 import com.example.nabdcoder.log.OperationRecord
 import com.example.nabdcoder.log.SharedPreferencesOperationHistoryStorage
+import com.example.nabdcoder.ui.motion.MotionSection
 import java.text.DateFormat
 import java.util.Date
 
@@ -86,7 +87,9 @@ fun SettingsContent(
                         },
                     )
                 }
-                biometricError?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+                MotionSection(visible = biometricError != null) {
+                    biometricError?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+                }
             }
         }
 
@@ -114,9 +117,10 @@ fun SettingsContent(
             ) {
                 Text(stringResource(R.string.settings_history_title), style = MaterialTheme.typography.titleMedium)
                 Text(stringResource(R.string.settings_history_privacy), style = MaterialTheme.typography.bodySmall)
-                if (records.isEmpty()) {
+                MotionSection(visible = records.isEmpty()) {
                     Text(stringResource(R.string.settings_history_empty))
-                } else {
+                }
+                if (records.isNotEmpty()) {
                     records.forEach { record ->
                         Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                             Text(stringResource(operationTitle(record.kind)))
@@ -137,7 +141,9 @@ fun SettingsContent(
             }
         }
 
-        if (dataError) Text(stringResource(R.string.settings_delete_error), color = MaterialTheme.colorScheme.error)
+        MotionSection(visible = dataError) {
+            Text(stringResource(R.string.settings_delete_error), color = MaterialTheme.colorScheme.error)
+        }
         Button(
             onClick = { showDeleteAll = true },
             modifier = Modifier.fillMaxWidth(),

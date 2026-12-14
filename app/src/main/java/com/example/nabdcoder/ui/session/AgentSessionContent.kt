@@ -24,6 +24,11 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.text.selection.SelectionContainer
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.togetherWith
+import androidx.compose.animation.core.tween
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -46,6 +51,7 @@ import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -76,6 +82,7 @@ import com.example.nabdcoder.log.OperationKind
 import com.example.nabdcoder.log.SharedPreferencesOperationHistoryStorage
 import com.example.nabdcoder.limits.UsageLimits
 import com.example.nabdcoder.navigation.AppRoute
+import com.example.nabdcoder.ui.motion.MotionSection
 import com.example.nabdcoder.providers.ChatCancellation
 import com.example.nabdcoder.providers.ChatRequestMessage
 import com.example.nabdcoder.providers.ProviderConfig
@@ -346,12 +353,14 @@ fun AgentSessionContent(
                         }
                     }
                 }
-                errorMessage?.let {
-                    Text(
-                        text = it,
-                        color = MaterialTheme.colorScheme.error,
-                        style = MaterialTheme.typography.bodySmall,
-                    )
+                MotionSection(visible = errorMessage != null) {
+                    errorMessage?.let {
+                        Text(
+                            text = it,
+                            color = MaterialTheme.colorScheme.error,
+                            style = MaterialTheme.typography.bodySmall,
+                        )
+                    }
                 }
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -364,11 +373,20 @@ fun AgentSessionContent(
                         },
                         enabled = isBusy || (taskPrompt.isNotBlank() && selectedProvider != null),
                     ) {
-                        Text(
-                            text = if (isBusy) "■" else "↑",
-                            style = MaterialTheme.typography.titleLarge,
-                            color = MaterialTheme.colorScheme.onPrimary,
-                        )
+                        AnimatedContent(
+                            targetState = isBusy,
+                            transitionSpec = {
+                                fadeIn(animationSpec = tween(100)) togetherWith
+                                    fadeOut(animationSpec = tween(80))
+                            },
+                            label = "session-send-stop-state",
+                        ) { busy ->
+                            Text(
+                                text = if (busy) "■" else "↑",
+                                style = MaterialTheme.typography.titleLarge,
+                                color = MaterialTheme.colorScheme.onPrimary,
+                            )
+                        }
                     }
                     OutlinedTextField(
                         value = taskPrompt,
@@ -387,7 +405,15 @@ fun AgentSessionContent(
             }
         },
     ) { innerPadding ->
-        if (messages.isEmpty() && activity.isEmpty() && proposals.isEmpty()) {
+        AnimatedContent(
+            targetState = messages.isEmpty() && activity.isEmpty() && proposals.isEmpty(),
+            transitionSpec = {
+                fadeIn(animationSpec = tween(180)) togetherWith
+                    fadeOut(animationSpec = tween(120))
+            },
+            label = "session-welcome-content",
+        ) { isWelcome ->
+        if (isWelcome) {
             HomeWelcome(
                 modifier = Modifier
                     .fillMaxSize()
@@ -428,7 +454,7 @@ fun AgentSessionContent(
                     ),
                     style = MaterialTheme.typography.bodySmall,
                 )
-                if (activity.isNotEmpty()) {
+                MotionSection(visible = activity.isNotEmpty()) {
                     Card(modifier = Modifier.fillMaxWidth()) {
                         Column(
                             modifier = Modifier.padding(12.dp),
@@ -439,50 +465,58 @@ fun AgentSessionContent(
                         }
                     }
                 }
-                messages.forEach { message ->
-                    Card(modifier = Modifier.fillMaxWidth()) {
-                        Column(
-                            modifier = Modifier.padding(12.dp),
-                            verticalArrangement = Arrangement.spacedBy(6.dp),
-                        ) {
-                            Text(
-                                stringResource(if (message.role == "user") R.string.session_user_label else R.string.session_assistant_label),
-                                style = MaterialTheme.typography.titleSmall,
-                            )
-                            SelectionContainer {
-                                Text(
-                                    message.text.ifEmpty { stringResource(R.string.session_streaming) },
-                                    modifier = Modifier.horizontalScroll(rememberScrollState()),
-                                )
+                messages.forEachIndexed { index, message ->
+                    key("message-$index") {
+                        MotionSection(visible = true, delayMillis = index.coerceAtMost(3) * 24) {
+                            Card(modifier = Modifier.fillMaxWidth()) {
+                                Column(
+                                    modifier = Modifier.padding(12.dp),
+                                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                                ) {
+                                    Text(
+                                        stringResource(if (message.role == "user") R.string.session_user_label else R.string.session_assistant_label),
+                                        style = MaterialTheme.typography.titleSmall,
+                                    )
+                                    SelectionContainer {
+                                        Text(
+                                            message.text.ifEmpty { stringResource(R.string.session_streaming) },
+                                            modifier = Modifier.horizontalScroll(rememberScrollState()),
+                                        )
+                                    }
+                                }
                             }
                         }
                     }
                 }
-                proposals.forEach { proposal ->
-                    Card(modifier = Modifier.fillMaxWidth()) {
-                        Column(
-                            modifier = Modifier.padding(12.dp),
-                            verticalArrangement = Arrangement.spacedBy(8.dp),
-                        ) {
-                            Text(
-                                stringResource(
-                                    if (proposal.isNewFile) R.string.session_new_file_diff_title else R.string.session_diff_title,
-                                    proposal.path,
-                                ),
-                                style = MaterialTheme.typography.titleSmall,
-                            )
-                            Text(stringResource(R.string.session_diff_not_applied), color = MaterialTheme.colorScheme.primary)
-                            SelectionContainer {
-                                Text(
-                                    text = proposal.diff,
-                                    fontFamily = FontFamily.Monospace,
-                                    modifier = Modifier.horizontalScroll(rememberScrollState()),
-                                )
+                proposals.forEachIndexed { index, proposal ->
+                    key(proposal.path) {
+                        MotionSection(visible = true, delayMillis = index.coerceAtMost(3) * 24) {
+                            Card(modifier = Modifier.fillMaxWidth()) {
+                                Column(
+                                    modifier = Modifier.padding(12.dp),
+                                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                                ) {
+                                    Text(
+                                        stringResource(
+                                            if (proposal.isNewFile) R.string.session_new_file_diff_title else R.string.session_diff_title,
+                                            proposal.path,
+                                        ),
+                                        style = MaterialTheme.typography.titleSmall,
+                                    )
+                                    Text(stringResource(R.string.session_diff_not_applied), color = MaterialTheme.colorScheme.primary)
+                                    SelectionContainer {
+                                        Text(
+                                            text = proposal.diff,
+                                            fontFamily = FontFamily.Monospace,
+                                            modifier = Modifier.horizontalScroll(rememberScrollState()),
+                                        )
+                                    }
+                                }
                             }
                         }
                     }
                 }
-                if (proposals.isNotEmpty()) {
+                MotionSection(visible = proposals.isNotEmpty()) {
                     Button(
                         onClick = { onOpenReview(proposals.toList()) },
                         modifier = Modifier.fillMaxWidth(),
@@ -492,6 +526,7 @@ fun AgentSessionContent(
                 }
                 Spacer(Modifier.height(12.dp))
             }
+        }
         }
     }
 }

@@ -47,6 +47,7 @@ import com.example.nabdcoder.github.GitHubTreeEntry
 import com.example.nabdcoder.log.OperationHistory
 import com.example.nabdcoder.log.OperationKind
 import com.example.nabdcoder.log.SharedPreferencesOperationHistoryStorage
+import com.example.nabdcoder.ui.motion.MotionSection
 
 @Composable
 fun GitHubRepositoryContent(onStartSession: (GitHubRepository, String) -> Unit = { _, _ -> }) {
@@ -109,7 +110,7 @@ fun GitHubRepositoryContent(onStartSession: (GitHubRepository, String) -> Unit =
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Text(stringResource(R.string.github_intro), style = MaterialTheme.typography.bodyLarge)
         Text(stringResource(R.string.github_token_help), style = MaterialTheme.typography.bodySmall)
-        if (savedToken) {
+        MotionSection(visible = savedToken) {
             Text(stringResource(R.string.github_token_saved), color = MaterialTheme.colorScheme.primary)
         }
         OutlinedTextField(
@@ -172,8 +173,12 @@ fun GitHubRepositoryContent(onStartSession: (GitHubRepository, String) -> Unit =
                 Text(stringResource(R.string.github_remove_token))
             }
         }
-        if (isBusy) Text(stringResource(R.string.github_loading), color = MaterialTheme.colorScheme.primary)
-        errorMessage?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+        MotionSection(visible = isBusy) {
+            Text(stringResource(R.string.github_loading), color = MaterialTheme.colorScheme.primary)
+        }
+        MotionSection(visible = errorMessage != null) {
+            errorMessage?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+        }
 
         if (repositories.isNotEmpty()) {
             Text(stringResource(R.string.github_repositories_title), style = MaterialTheme.typography.titleMedium)
@@ -232,7 +237,8 @@ fun GitHubRepositoryContent(onStartSession: (GitHubRepository, String) -> Unit =
                     Text(stringResource(R.string.github_load_branches))
                 }
             }
-        } else if (savedToken && !isBusy) {
+        }
+        MotionSection(visible = repositories.isEmpty() && savedToken && !isBusy) {
             Text(stringResource(R.string.github_repository_list_empty), style = MaterialTheme.typography.bodyMedium)
         }
 
@@ -287,7 +293,8 @@ fun GitHubRepositoryContent(onStartSession: (GitHubRepository, String) -> Unit =
             ) {
                 Text(stringResource(R.string.github_load_tree))
             }
-        } else if (selectedRepository != null && !isBusy) {
+        }
+        MotionSection(visible = branches.isEmpty() && selectedRepository != null && !isBusy) {
             Text(stringResource(R.string.github_branch_list_empty), style = MaterialTheme.typography.bodyMedium)
         }
 
@@ -296,7 +303,7 @@ fun GitHubRepositoryContent(onStartSession: (GitHubRepository, String) -> Unit =
                 stringResource(R.string.github_file_tree_title, visibleTreeCount),
                 style = MaterialTheme.typography.titleMedium,
             )
-            if (treeWasTruncated || visibleTreeCount > MAX_TREE_ENTRIES_SHOWN) {
+            MotionSection(visible = treeWasTruncated || visibleTreeCount > MAX_TREE_ENTRIES_SHOWN) {
                 Text(stringResource(R.string.github_tree_limited), style = MaterialTheme.typography.bodySmall)
             }
             treeEntries.take(MAX_TREE_ENTRIES_SHOWN).forEach { entry ->
@@ -400,7 +407,11 @@ fun GitHubRepositoryContent(onStartSession: (GitHubRepository, String) -> Unit =
                         Text(result.path, modifier = Modifier.fillMaxWidth())
                     }
                 }
-            } else if (completedSearchKey == "${repository.fullName}|${searchQuery.trim()}") {
+            }
+            MotionSection(
+                visible = searchResults.isEmpty() &&
+                    completedSearchKey == "${repository.fullName}|${searchQuery.trim()}",
+            ) {
                 Text(stringResource(R.string.github_search_no_results), style = MaterialTheme.typography.bodySmall)
             }
         }

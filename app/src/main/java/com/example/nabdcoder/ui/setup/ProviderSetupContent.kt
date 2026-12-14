@@ -24,6 +24,7 @@ import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -35,6 +36,7 @@ import com.example.nabdcoder.R
 import com.example.nabdcoder.providers.ConnectionTestOutcome
 import com.example.nabdcoder.providers.ProviderConfig
 import com.example.nabdcoder.providers.ProviderManager
+import com.example.nabdcoder.ui.motion.MotionSection
 import com.example.nabdcoder.log.OperationHistory
 import com.example.nabdcoder.log.OperationKind
 import com.example.nabdcoder.log.SharedPreferencesOperationHistoryStorage
@@ -98,7 +100,9 @@ fun ProviderSetupContent() {
                     stringResource(R.string.provider_key_storage_note),
                     style = MaterialTheme.typography.bodySmall,
                 )
-                formError?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+                MotionSection(visible = formError != null) {
+                    formError?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+                }
                 Button(
                     onClick = {
                         try {
@@ -123,57 +127,62 @@ fun ProviderSetupContent() {
             }
         }
 
-        if (providers.isEmpty()) {
+        MotionSection(visible = providers.isEmpty()) {
             Text(stringResource(R.string.provider_empty_list))
-        } else {
+        }
+        if (providers.isNotEmpty()) {
             Text(stringResource(R.string.provider_list_title), style = MaterialTheme.typography.titleMedium)
-            providers.forEach { provider ->
-                ProviderCard(
-                    provider = provider,
-                    outcome = outcomes[provider.id],
-                    isTesting = testing[provider.id] == true,
-                    onTest = {
-                        if (testing[provider.id] != true) {
-                            testing[provider.id] = true
-                            outcomes.remove(provider.id)
-                            Thread {
-                                val outcome = manager.testConnection(provider.id)
-                                history.record(
-                                    if (outcome is ConnectionTestOutcome.Success) OperationKind.PROVIDER_CONNECTION_SUCCEEDED
-                                    else OperationKind.PROVIDER_CONNECTION_FAILED,
-                                )
-                                mainHandler.post {
-                                    testing.remove(provider.id)
-                                    outcomes[provider.id] = outcome
+            providers.forEachIndexed { index, provider ->
+                key(provider.id) {
+                    MotionSection(visible = true, delayMillis = index.coerceAtMost(4) * 28) {
+                        ProviderCard(
+                            provider = provider,
+                            outcome = outcomes[provider.id],
+                            isTesting = testing[provider.id] == true,
+                            onTest = {
+                                if (testing[provider.id] != true) {
+                                    testing[provider.id] = true
+                                    outcomes.remove(provider.id)
+                                    Thread {
+                                        val outcome = manager.testConnection(provider.id)
+                                        history.record(
+                                            if (outcome is ConnectionTestOutcome.Success) OperationKind.PROVIDER_CONNECTION_SUCCEEDED
+                                            else OperationKind.PROVIDER_CONNECTION_FAILED,
+                                        )
+                                        mainHandler.post {
+                                            testing.remove(provider.id)
+                                            outcomes[provider.id] = outcome
+                                        }
+                                    }.apply { isDaemon = true }.start()
                                 }
-                            }.apply { isDaemon = true }.start()
-                        }
-                    },
-                    onSelectModel = { model ->
-                        try {
-                            val updated = manager.saveSelectedModel(provider.id, model)
-                            val index = providers.indexOfFirst { it.id == provider.id }
-                            if (index >= 0) providers[index] = updated
-                        } catch (_: Exception) {
-                            outcomes[provider.id] = ConnectionTestOutcome.Failure(
-                                ConnectionTestOutcome.Reason.INVALID_CONFIGURATION,
-                            )
-                        }
-                    },
-                    onRemove = {
-                        try {
-                            manager.removeProvider(provider.id)
-                            history.record(OperationKind.PROVIDER_REMOVED)
-                            providers.removeAll { it.id == provider.id }
-                            outcomes.remove(provider.id)
-                            testing.remove(provider.id)
-                        } catch (_: Exception) {
-                            outcomes[provider.id] = ConnectionTestOutcome.Failure(
-                                ConnectionTestOutcome.Reason.INVALID_CONFIGURATION,
-                            )
-                        }
-                    },
-                )
+                            },
+                            onSelectModel = { model ->
+                                try {
+                                    val updated = manager.saveSelectedModel(provider.id, model)
+                                    val providerIndex = providers.indexOfFirst { it.id == provider.id }
+                                    if (providerIndex >= 0) providers[providerIndex] = updated
+                                } catch (_: Exception) {
+                                    outcomes[provider.id] = ConnectionTestOutcome.Failure(
+                                        ConnectionTestOutcome.Reason.INVALID_CONFIGURATION,
+                                    )
+                                }
+                            },
+                            onRemove = {
+                                try {
+                                    manager.removeProvider(provider.id)
+                                    history.record(OperationKind.PROVIDER_REMOVED)
+                                    providers.removeAll { it.id == provider.id }
+                                    outcomes.remove(provider.id)
+                                    testing.remove(provider.id)
+                                } catch (_: Exception) {
+                                    outcomes[provider.id] = ConnectionTestOutcome.Failure(
+                                        ConnectionTestOutcome.Reason.INVALID_CONFIGURATION,
+                                    )
+                                }
+                            },
+                        )
+                    }
+                }
             }
         }
     }
@@ -227,20 +236,22 @@ private fun ProviderCard(
                 }
             }
 
-            when (outcome) {
-                is ConnectionTestOutcome.Success -> Text(
-                    text = if (outcome.models.isEmpty()) {
-                        stringResource(R.string.provider_connection_no_models)
-                    } else {
-                        stringResource(R.string.provider_connection_success, outcome.models.size)
-                    },
-                    color = MaterialTheme.colorScheme.primary,
-                )
-                is ConnectionTestOutcome.Failure -> Text(
-                    text = connectionFailureMessage(outcome),
-                    color = MaterialTheme.colorScheme.error,
-                )
-                null -> Unit
+            MotionSection(visible = outcome != null) {
+                when (outcome) {
+                    is ConnectionTestOutcome.Success -> Text(
+                        text = if (outcome.models.isEmpty()) {
+                            stringResource(R.string.provider_connection_no_models)
+                        } else {
+                            stringResource(R.string.provider_connection_success, outcome.models.size)
+                        },
+                        color = MaterialTheme.colorScheme.primary,
+                    )
+                    is ConnectionTestOutcome.Failure -> Text(
+                        text = connectionFailureMessage(outcome),
+                        color = MaterialTheme.colorScheme.error,
+                    )
+                    null -> Unit
+                }
             }
 
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {

@@ -25,6 +25,8 @@ import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
+import com.example.nabdcoder.ui.motion.routeEnter
+import com.example.nabdcoder.ui.motion.routeExit
 import androidx.navigation.NavHostController
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
@@ -113,10 +115,15 @@ private fun AppNavigation(
     onEnableBiometric: ((String?) -> Unit) -> Unit,
     onDisableBiometric: ((String?) -> Unit) -> Unit,
 ) {
+    val isRtl = LocalLayoutDirection.current == LayoutDirection.Rtl
     NavHost(
         navController = navController,
         startDestination = AppRoute.startDestination,
         modifier = Modifier.fillMaxSize(),
+        enterTransition = { routeEnter(isRtl) },
+        exitTransition = { routeExit(isRtl) },
+        popEnterTransition = { routeEnter(isRtl, isPop = true) },
+        popExitTransition = { routeExit(isRtl, isPop = true) },
     ) {
         AppRoute.entries.forEach { destination ->
             composable(route = destination.path) {
