@@ -45,7 +45,7 @@ import com.example.nabdcoder.github.GitHubTree
 import com.example.nabdcoder.github.GitHubTreeEntry
 
 @Composable
-fun GitHubRepositoryContent() {
+fun GitHubRepositoryContent(onStartSession: (GitHubRepository, String) -> Unit = { _, _ -> }) {
     val context = LocalContext.current
     val manager = remember(context) { GitHubConnectionManager(context.applicationContext) }
     val mainHandler = remember { Handler(Looper.getMainLooper()) }
@@ -247,6 +247,17 @@ fun GitHubRepositoryContent() {
                         },
                     )
                 }
+            }
+            Button(
+                onClick = {
+                    val repository = selectedRepository ?: return@Button
+                    val branch = selectedBranch ?: return@Button
+                    onStartSession(repository, branch)
+                },
+                enabled = !isBusy && selectedBranch != null,
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Text(stringResource(R.string.github_start_session))
             }
             Button(
                 onClick = {
