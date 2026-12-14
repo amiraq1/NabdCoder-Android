@@ -26,6 +26,7 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
 import com.example.nabdcoder.R
 import com.example.nabdcoder.ui.setup.ProviderSetupContent
+import com.example.nabdcoder.ui.github.GitHubRepositoryContent
 import com.example.nabdcoder.ui.theme.NabdCoderTheme
 
 @Composable
@@ -75,10 +76,10 @@ private fun DestinationScreen(
                 .padding(horizontal = 24.dp, vertical = 24.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
-            if (destination == AppRoute.Setup) {
-                ProviderSetupContent()
-            } else {
-                Text(
+            when (destination) {
+                AppRoute.Setup -> ProviderSetupContent()
+                AppRoute.Repositories -> GitHubRepositoryContent()
+                else -> Text(
                     text = stringResource(destination.emptyStateResId),
                     style = MaterialTheme.typography.bodyLarge,
                 )
